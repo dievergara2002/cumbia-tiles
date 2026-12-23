@@ -62,10 +62,11 @@ Probado sin servidor real:
 - Versus y dúo funcionan entre dos pestañas: sale el ganador correcto y el instrumento se apaga al fallar.
 
 Pendiente (lo primero que hay que hacer):
-- Supabase: el proyecto `cumbia-tiles` (São Paulo, plan gratis) ya existe, con `schema.sql` aplicado y `web/.env` listo y Diego registrado como admin. Realtime privado y las URL de login locales (`localhost:5173`) ya están. Falta configurar Google y, cuando exista el repositorio, agregar la URL de GitHub Pages. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
+- Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - Probar el login real y el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- Crear el repositorio en GitHub, los secretos y la primera versión.
+- El repositorio `dievergara2002/cumbia-tiles` ya existe. Falta publicar la primera versión (`v1.0.0`), activar GitHub Pages en la rama `gh-pages` y, si se quiere que cada versión se registre sola, el secreto `SUPABASE_SERVICE_ROLE_KEY`.
+- Armar el APK (`android/LEEME.md`).
 
 ## Cuidado
 - Nunca subas `web/.env`, la `service_role` key de Supabase ni la llave del APK (`*.keystore`).
