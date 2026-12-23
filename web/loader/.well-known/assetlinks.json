@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "cl.diego.cumbiatiles",
+    "sha256_cert_fingerprints": ["PEGA_AQUI_LA_HUELLA_SHA256_QUE_TE_DA_BUBBLEWRAP"]
+  }
+}]

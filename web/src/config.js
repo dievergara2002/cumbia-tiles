@@ -1,0 +1,36 @@
+// Ajustes generales del juego. Cambia aquí y publica una versión nueva.
+export const SUPABASE_URL = import.meta.env?.VITE_SUPABASE_URL || '';
+export const SUPABASE_ANON_KEY = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
+
+export const LANES = 4;
+export const DIFFS = ['Tranqui', 'Movida', 'Ultra villera'];
+export const KINDS = {
+  solo: 'Tema completo',
+  teclado: 'Teclado',
+  percusion: 'Percusión',
+  bajo: 'Bajo',
+  guiro: 'Güiro',
+};
+export const INSTRUMENTS = ['teclado', 'percusion', 'bajo', 'guiro'];
+
+// Tiempo que tarda una ficha en bajar hasta la línea, por dificultad (segundos)
+export const LOOK = [1.75, 1.4, 1.12];
+// Separación mínima entre fichas, por dificultad (segundos). Define la altura de las fichas.
+export const MIN_GAP = [0.3, 0.19, 0.125];
+
+// Versus de supervivencia
+export const VERSUS = {
+  maxErrors: 10,     // al llegar a esta cantidad de errores, pierdes
+  rampEvery: 15,     // cada cuántos segundos sube la velocidad
+  speedStep: 0.08,   // cuánto sube cada vez (8 %)
+  maxSpeed: 2.2,     // velocidad máxima (2,2 veces la inicial)
+};
+
+// Reacciones en la batalla online
+export const REACTIONS = ['¡VAMOO!', 'JAJAJA', 'UUUH', '¡AGUANTE!'];
+
+export const COL = {
+  bg: '#160822', lane: '#1d0b2c', pink: '#ff2e9a', yel: '#ffe500',
+  grn: '#2dff6a', red: '#ff3b30', cyan: '#2de2ff',
+};

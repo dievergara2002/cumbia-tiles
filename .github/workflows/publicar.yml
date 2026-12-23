@@ -1,0 +1,90 @@
+# Publica una versión nueva del juego.
+# Se activa al subir una etiqueta (tag) que empiece con "v", por ejemplo v1.2.0:
+#   git tag -a v1.2.0 -m "Fichas más parejas en Ultra villera"
+#   git push origin v1.2.0
+# Cada versión queda en su propia carpeta (v/v1.2.0/) y NO borra las anteriores,
+# así puedes volver a cualquiera desde Administrar > Versiones.
+name: Publicar versión
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.ref_name }}
+      # Estos dos valores son públicos (van dentro de la app), por eso no son secretos.
+      # Antes: secrets.SUPABASE_URL y secrets.SUPABASE_ANON_KEY.
+      SUPABASE_URL: https://jusdmbjkyjxxkmoubxwo.supabase.co
+      SUPABASE_ANON_KEY: sb_publishable_R1tx7dWRvmGLYZJaAG8mFQ_OROrKvAl
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: web
+        run: npm ci
+
+      - name: Pruebas
+        working-directory: web
+        run: npm test
+
+      - name: Compilar
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          VITE_APP_VERSION: ${{ github.ref_name }}
+        run: npm run build
+
+      - name: Armar carpeta del sitio
+        run: |
+          mkdir -p site/v/"$VERSION"
+          cp -r web/dist/. site/v/"$VERSION"/
+          cp -r web/loader/. site/
+          sed -i "s|__SUPABASE_URL__|${SUPABASE_URL}|; s|__SUPABASE_ANON_KEY__|${SUPABASE_ANON_KEY}|" site/index.html
+          touch site/.nojekyll
+
+      - name: Subir a GitHub Pages (conserva versiones anteriores)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          keep_files: true
+          commit_message: Versión ${{ github.ref_name }}
+
+      - name: Registrar versión en Supabase
+        env:
+          URL: ${{ env.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          NOTES="$(git tag -l --format='%(contents:subject)' "$VERSION")"
+          BODY="$(jq -nc --arg v "$VERSION" --arg n "$NOTES" '{version:$v, notes:$n}')"
+          # Las llaves nuevas de Supabase (sb_secret_...) van solo en "apikey". Antes, en los dos curl:
+          #   -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
+          curl -fsS -X POST "$URL/rest/v1/app_versions" \
+            -H "apikey: $KEY" \
+            -H "Content-Type: application/json" -H "Prefer: resolution=merge-duplicates" \
+            -d "$BODY"
+          # La primera vez no hay versión activa: se activa esta sola.
+          curl -fsS -X PATCH "$URL/rest/v1/app_config?id=eq.1&active_version=is.null" \
+            -H "apikey: $KEY" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -nc --arg v "$VERSION" '{active_version:$v}')"
+          echo "Listo. Activa $VERSION para todos desde Administrar > Versiones (o déjala para probar)."

@@ -1,0 +1,91 @@
+// Conexión con Supabase: login, datos y archivos de audio.
+import { createClient } from '@supabase/supabase-js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+export const sb = createClient(SUPABASE_URL || 'https://falta-configurar.supabase.co', SUPABASE_ANON_KEY || 'falta', {
+  auth: { persistSession: true, detectSessionInUrl: true, flowType: 'pkce' },
+});
+
+export const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+const here = () => location.origin + location.pathname;
+
+export async function getSession() {
+  const { data } = await sb.auth.getSession();
+  return data.session;
+}
+
+export function loginGoogle() {
+  return sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: here() } });
+}
+
+// Código de 6 dígitos por correo: funciona también dentro del APK y en el iPhone instalado
+export function sendEmailCode(email) {
+  return sb.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
+}
+export function verifyEmailCode(email, token) {
+  return sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: 'email' });
+}
+export const logout = () => sb.auth.signOut();
+
+// Devuelve { user, role: 'admin' | 'player' | null, nickname }
+export async function whoAmI() {
+  const session = await getSession();
+  if (!session) return null;
+  const user = session.user;
+  const email = (user.email || '').toLowerCase();
+  const [{ data: m }, { data: p }] = await Promise.all([
+    sb.from('members').select('role').eq('email', email).maybeSingle(),
+    sb.from('profiles').select('nickname').eq('id', user.id).maybeSingle(),
+  ]);
+  return { user, email, role: m?.role || null, nickname: p?.nickname || null };
+}
+
+export async function saveNickname(id, nickname) {
+  const { error } = await sb.from('profiles').upsert({ id, nickname: nickname.trim().slice(0, 16) });
+  if (error) throw error;
+}
+
+export async function listSongs() {
+  const { data, error } = await sb
+    .from('songs')
+    .select('id, slug, title, artist, bpm, duration, mix_path, stems, published, charts(id, kind, difficulty, published)')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export async function getChart(songId, kind, difficulty) {
+  const { data, error } = await sb
+    .from('charts').select('id, data, published')
+    .eq('song_id', songId).eq('kind', kind).eq('difficulty', difficulty).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+const urlCache = new Map();
+export async function audioUrl(path) {
+  const hit = urlCache.get(path);
+  if (hit && hit.exp > Date.now()) return hit.url;
+  const { data, error } = await sb.storage.from('audio').createSignedUrl(path, 3600);
+  if (error) throw error;
+  urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 3300e3 });
+  return data.signedUrl;
+}
+
+export async function saveScore(row) {
+  const { error } = await sb.from('scores').insert(row);
+  if (error) console.warn('No se guardó el puntaje', error);
+}
+
+export async function ranking(chartId) {
+  const { data, error } = await sb.from('ranking').select('nickname, score, max_combo, misses, user_id')
+    .eq('chart_id', chartId).order('score', { ascending: false }).limit(20);
+  if (error) throw error;
+  return data;
+}
+
+export async function activeVersion() {
+  const { data } = await sb.from('app_config').select('active_version').eq('id', 1).maybeSingle();
+  return data?.active_version || null;
+}

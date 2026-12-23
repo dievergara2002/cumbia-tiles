@@ -1,0 +1,56 @@
+// Pruebas del formato de fichas y del armado automático: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { tempoFns, toPlayNotes, validate } from '../src/chart.js';
+import { analyze, buildChart } from '../src/autochart.js';
+
+test('tempo constante: pulso ↔ segundos', () => {
+  const { toSec, toBeat } = tempoFns({ bpm: 120, offset: 0.5 });
+  assert.equal(toSec(4), 2.5);
+  assert.equal(toBeat(2.5), 4);
+});
+
+test('tempo con lista de pulsos (interpola y extrapola)', () => {
+  const { toSec, toBeat } = tempoFns({ bpm: 100, beats: [1, 1.6, 2.2, 2.8] });
+  assert.ok(Math.abs(toSec(1.5) - 1.9) < 1e-9);
+  assert.ok(Math.abs(toSec(5) - 4.0) < 1e-9);
+  assert.ok(Math.abs(toBeat(1.9) - 1.5) < 1e-9);
+});
+
+test('notas en segundos, acordes y fichas largas', () => {
+  const chart = { format: 1, tempo: { bpm: 60, offset: 0 }, notes: [{ b: 2, l: 1, d: 2 }, { b: 1, l: 3, d: 0 }, { b: 1, l: 0, d: 0 }] };
+  const n = toPlayNotes(chart, 10);
+  assert.deepEqual(n.map((x) => [x.t, x.lane, x.dur]), [[11, 0, 0], [11, 3, 0], [12, 1, 2]]);
+});
+
+test('validate detecta encimadas y acordes de 3', () => {
+  const ok = { format: 1, tempo: { bpm: 100 }, notes: [{ b: 0, l: 0, d: 2 }, { b: 2, l: 0, d: 0 }, { b: 1, l: 1, d: 0 }] };
+  assert.deepEqual(validate(ok), []);
+  const bad = { format: 1, tempo: { bpm: 100 }, notes: [{ b: 0, l: 0, d: 2 }, { b: 1, l: 0, d: 0 }, { b: 3, l: 1, d: 0 }, { b: 3, l: 2, d: 0 }, { b: 3, l: 3, d: 0 }] };
+  const e = validate(bad);
+  assert.ok(e.some((x) => x.includes('encimadas')));
+  assert.ok(e.some((x) => x.includes('Más de 2')));
+});
+
+test('fichas automáticas: detecta 100 BPM y respeta las reglas', async () => {
+  const sr = 22050, secs = 40, n = sr * secs, x = new Float32Array(n);
+  let seed = 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const beat = 0.6;
+  for (let k = 0; k * beat / 2 < secs - 1; k++) {
+    const t0 = Math.floor((1 + k * beat / 2) * sr), strong = k % 2 === 0;
+    for (let i = 0; i < sr * 0.08 && t0 + i < n; i++) {
+      const env = Math.exp(-i / (sr * 0.02));
+      x[t0 + i] += strong ? 0.8 * env * Math.sin(2 * Math.PI * 60 * i / sr) : 0.3 * env * rnd();
+    }
+  }
+  const an = await analyze([x], sr);
+  assert.ok(Math.abs(an.bpm - 100) < 2, 'bpm ' + an.bpm);
+  for (const d of [0, 1, 2]) {
+    const c = buildChart(an, d);
+    assert.deepEqual(validate(c), [], 'dificultad ' + d);
+    assert.ok(c.notes.length > 20);
+    const play = toPlayNotes(c);
+    const single = play.filter((p, i) => !play.some((q, j) => j !== i && Math.abs(q.t - p.t) < 0.01));
+    for (let i = 1; i < single.length; i++) if (single[i].t - single[i - 1].t < 0.3) assert.notEqual(single[i].lane, single[i - 1].lane);
+  }
+});

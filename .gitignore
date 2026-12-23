@@ -1,0 +1,9 @@
+node_modules/
+web/dist/
+web/.env
+tools/out/
+tools/.venv/
+__pycache__/
+android/*.keystore
+android/app-*.apk
+android/app-*.aab

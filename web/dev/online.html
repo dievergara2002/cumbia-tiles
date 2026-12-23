@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<!-- Banco de pruebas del modo online SIN servidor: dos pestañas del mismo navegador
+     se hablan por BroadcastChannel. Uso: npm run dev y abre
+     /dev/online.html?role=host&mode=versus&debug  y  /dev/online.html?role=guest&mode=versus&debug -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prueba online</title></head>
+<body>
+<main class="screen" id="home"><p id="st">Preparando…</p></main>
+<canvas id="cv" class="hide"></canvas><button id="pause" class="hide">II</button><div id="reacts" class="hide"></div>
+<div id="busy" class="ov hide"><div class="panel"><h2 id="busyT"></h2><div class="bar"><i id="busyB"></i></div><p class="note" id="busyN"></p></div></div>
+<div id="pmenu" class="ov hide"><button id="resume"></button><button id="restart"></button><button id="quit"></button></div>
+<div id="results" class="ov hide"><div class="panel"><div id="resBody"></div><div class="acts" id="resActs"></div></div></div>
+<div id="toast" class="toast hide"></div>
+<script type="module" src="./online.js"></script>
+</body></html>

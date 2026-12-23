@@ -1,0 +1,73 @@
+# Cumbia Tiles: contexto para Claude Code
+
+## Qué es
+Juego de ritmo tipo Piano Tiles 2 con cumbia villera, privado para Diego y sus amigos invitados.
+No es comercial; lo importante es que la jugabilidad se sienta tan bien como Piano Tiles 2.
+Diego es el único administrador: sube los temas, arma las fichas y decide qué versión usan todos.
+
+## Cómo trabajar con Diego
+- Háblale en español chileno informal. Los textos de la app, los comentarios del código y los mensajes también van en español.
+- Cambios mínimos y quirúrgicos. Nada de refactorizar ni reescribir archivos enteros: antes eso le rompió cosas.
+- Cuando cambies lógica, comenta la versión vieja en vez de borrarla.
+- Usa Windows (PowerShell). Explícale los pasos de herramientas que no conoce clic por clic.
+- Precios siempre en pesos chilenos.
+
+## Decisiones tomadas (diciembre 2026)
+| Tema | Decisión |
+| --- | --- |
+| Instalación | Solo APK para Android (Trusted Web Activity con Bubblewrap), que Diego le pasa a sus amigos. Nada de iPhone por ahora (decidido el 23-12-2026; antes también iba como web app instalable en iPhone). |
+| Música | Diego sube los temas; quedan en un bucket privado de Supabase, solo para correos invitados. |
+| Servidor | GitHub Pages (app y versiones) + Supabase plan gratis (login, datos, audio, Realtime). |
+| Login | Google + código de 6 dígitos por correo, solo correos de la tabla `members`. |
+| Fichas | Automáticas en el PC (Demucs separa instrumentos, Basic Pitch transcribe, librosa saca pulsos) y corregidas en un editor de línea de tiempo dentro de la app. |
+| Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. |
+| Reglas | Hay que tocar siempre la ficha más baja primero; tocar en vacío, fuera de orden o dejar pasar una ficha es error. |
+| Versus online | Supervivencia: el tema se repite (vuelta 1 Tranqui, 2 Movida, 3+ Ultra villera), cada 15 s sube 8 % la velocidad hasta 2,2×, pierde el primero en llegar a 10 errores. |
+| Dúo online | Cooperativo. Cada uno elige un instrumento distinto (teclado, percusión, bajo, güiro). Si fallas, tu instrumento se apaga en los dos celulares hasta que aciertes. |
+| Versiones | Cada tag `vX.Y.Z` se publica en `v/<versión>/` sin borrar las anteriores; Diego activa cuál usan todos desde el panel y puede volver atrás. |
+| Extras | Ranking por tema, salas privadas con código de 4 letras, reacciones en la batalla. Sin tema de prueba. |
+
+## Estructura
+| Carpeta | Qué es |
+| --- | --- |
+| `web/src/engine.js` | Motor del juego (canvas, toques, reglas, puntaje). No sabe de audio ni de red. |
+| `web/src/chart.js` | Formato de fichas v1 (pulsos, carril, duración) y validación. |
+| `web/src/autochart.js` | Fichas automáticas en el celular cuando un tema aún no tiene fichas hechas en el PC. |
+| `web/src/audio.js` | Mezclador por pistas y caché de audio en el celular (Cache Storage). |
+| `web/src/play.js` | Partidas: solo, batalla en un celu, versus online, dúo online. |
+| `web/src/net.js` | Salas con Supabase Realtime (canales privados, presencia, sincronización de reloj). |
+| `web/src/main.js` | Pantallas: login, inicio, ranking, salas. |
+| `web/src/admin/` | Panel de administrador (temas, invitados, versiones) y editor de fichas. |
+| `web/src/config.js` | Ajustes del juego (velocidades, reglas del versus, reacciones). |
+| `web/loader/` | Cargador que abre la versión activa, manifiesto, íconos, service worker. |
+| `web/dev/online.html` | Banco de pruebas del online sin servidor (dos pestañas por BroadcastChannel). |
+| `supabase/schema.sql` | Tablas, permisos por fila, bucket privado de audio, salas privadas. |
+| `tools/cumbia_pipeline.py` | Programa del PC: separa, transcribe y arma 15 fichas por tema. Python 3.10. |
+| `.github/workflows/publicar.yml` | Publica cada versión al subir un tag. |
+| `android/LEEME.md` | Cómo armar el APK. |
+| `README.md` | Puesta en marcha paso a paso. |
+
+## Comandos
+- App en local: `cd web`, `npm install`, `npm run dev` (sin `.env` arranca en modo local con un MP3 y el editor).
+- Pruebas de la app: `cd web` y `npm test`.
+- Pruebas del programa del PC: `cd tools` y `python -m pytest tests`.
+- Procesar un tema: `python cumbia_pipeline.py procesar "C:\Musica\tema.mp3" --titulo "..." --artista "..."`.
+- Publicar versión: `git tag -a v1.2.0 -m "qué cambió"` y `git push origin v1.2.0`.
+
+## Estado
+Probado sin servidor real:
+- El esquema SQL y sus permisos se probaron en PostgreSQL 16 local: un invitado ve solo lo publicado y un extraño no ve nada.
+- Fichas automáticas: detectan bien 100 BPM. Las fichas que genera Python pasan la validación de la app.
+- Una partida completa con jugador automático salió sin errores falsos. En el editor funcionan poner fichas, las automáticas y deshacer.
+- Versus y dúo funcionan entre dos pestañas: sale el ganador correcto y el instrumento se apaga al fallar.
+
+Pendiente (lo primero que hay que hacer):
+- Supabase: el proyecto `cumbia-tiles` (São Paulo, plan gratis) ya existe, con `schema.sql` aplicado y `web/.env` listo y Diego registrado como admin. Realtime privado y las URL de login locales (`localhost:5173`) ya están. Falta configurar Google y, cuando exista el repositorio, agregar la URL de GitHub Pages. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
+- Probar el login real y el online real entre dos celulares.
+- Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
+- Crear el repositorio en GitHub, los secretos y la primera versión.
+
+## Cuidado
+- Nunca subas `web/.env`, la `service_role` key de Supabase ni la llave del APK (`*.keystore`).
+- La música no va al repositorio (es público). Solo vive en el bucket privado de Supabase.
+- El plan gratis de Supabase tiene 1 GB de archivos (unos 40 temas) y 5 GB de descarga al mes, y se pausa tras 7 días sin uso.

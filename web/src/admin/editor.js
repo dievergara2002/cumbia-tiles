@@ -1,0 +1,360 @@
+// =====================================================================
+// Editor de fichas (línea de tiempo, pensado para el PC con mouse).
+//
+//  Clic en vacío ............ pone una ficha (arrastra a la derecha = ficha larga)
+//  Clic en ficha ............ la selecciona · arrastrar la mueve
+//  Shift + clic ............. agrega a la selección
+//  Clic derecho ............. borra la ficha
+//  Supr / Retroceso ......... borra lo seleccionado
+//  Espacio .................. reproducir / pausar
+//  Clic en la regla ......... mueve el cabezal
+//  Rueda .................... avanzar / retroceder · Ctrl + rueda = zoom
+//  D F J K (grabando) ....... pone fichas mientras suena (mantener = ficha larga)
+//  Ctrl+Z / Ctrl+Y .......... deshacer / rehacer
+//  Ctrl+C / Ctrl+V .......... copiar / pegar en el cabezal (para repetir patrones)
+//  Ctrl+A ................... seleccionar todo
+// =====================================================================
+import { sb, audioUrl } from '../supa.js';
+import { KINDS, DIFFS, LANES, COL } from '../config.js';
+import { $, esc, show, busy, unbusy, toast } from '../ui.js';
+import { tempoFns, validate, emptyChart, sortNotes } from '../chart.js';
+import { loadBuffer, decode, Mixer, ctx } from '../audio.js';
+import { analyzeBuffer, buildChart } from '../autochart.js';
+
+const E = {
+  song: null, kind: 'solo', diff: 1, chart: null, chartId: null, sel: new Set(),
+  undo: [], redo: [], clip: [], ppb: 90, view: -1, snap: 0.25,
+  buf: null, peaks: null, mixer: null, playing: false, head: 0, playFrom: 0, playStart: 0,
+  rec: false, held: {}, drag: null, tic: true, lastTic: -1, dirty: true, back: null, local: false,
+};
+const cv = $('edCv'), c2 = cv.getContext('2d');
+const RULER = 26, ROWH = 54;
+const KEYS = { d: 0, f: 1, j: 2, k: 3 };
+
+export async function openEditor({ song, back }) {
+  E.song = song; E.back = back; E.local = !song;
+  show('editor');
+  $('edLocal').classList.toggle('hide', !E.local);
+  $('edCloud').classList.toggle('hide', E.local);
+  $('edKind').innerHTML = Object.entries(KINDS).filter(([k]) => k === 'solo' || song?.stems?.[k] || E.local)
+    .map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  $('edTitle').textContent = song ? song.title : 'Editor local (sin servidor)';
+  E.kind = $('edKind').value; E.diff = +$('edDiff').value;
+  resize();
+  if (song) await loadAll(); else { E.chart = emptyChart(E.kind, E.diff); refresh(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------- carga ----------
+async function loadAll() {
+  stop();
+  busy('Cargando editor…', 0.2);
+  try {
+    const path = E.kind === 'solo' ? E.song.mix_path : E.song.stems?.[E.kind];
+    E.buf = await loadBuffer(() => audioUrl(path), null, path);
+    E.peaks = peaks(E.buf);
+    const { data } = await sb.from('charts').select('id, data, published')
+      .eq('song_id', E.song.id).eq('kind', E.kind).eq('difficulty', E.diff).maybeSingle();
+    E.chart = data?.data || emptyChart(E.kind, E.diff, await guessTempo());
+    E.chartId = data?.id || null;
+    $('edState').textContent = data ? (data.published ? 'publicada' : 'borrador') : 'nueva';
+  } catch (e) { toast('No se pudo cargar: ' + e.message); }
+  unbusy();
+  E.undo = []; E.redo = []; E.sel.clear(); E.head = 0; E.view = -1;
+  refresh();
+}
+
+async function guessTempo() {
+  // Si otra ficha del tema ya tiene tempo, se reutiliza; si no, se detecta del audio
+  const { data } = await sb.from('charts').select('data').eq('song_id', E.song.id).limit(1);
+  if (data?.[0]?.data?.tempo) return data[0].data.tempo;
+  const an = await analyzeBuffer(E.buf);
+  return { bpm: Math.round(an.bpm * 100) / 100, beats: an.beatTimes.map((t) => Math.round(t * 1e4) / 1e4) };
+}
+
+function peaks(buf) {
+  const ch = buf.getChannelData(0), per = Math.floor(buf.sampleRate / 200), n = Math.floor(ch.length / per), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * per, e = j + per; j < e; j += 4) { const v = Math.abs(ch[j]); if (v > m) m = v; } out[i] = m; }
+  return out;
+}
+
+$('edKind').onchange = () => { E.kind = $('edKind').value; E.song ? loadAll() : refresh(); };
+$('edDiff').onchange = () => { E.diff = +$('edDiff').value; E.song ? loadAll() : refresh(); };
+$('edSnap').onchange = () => { E.snap = +$('edSnap').value; };
+$('edTic').onchange = () => { E.tic = $('edTic').checked; };
+$('edRec').onclick = () => { E.rec = !E.rec; $('edRec').classList.toggle('on', E.rec); $('edRec').textContent = E.rec ? 'Grabando (D F J K)' : 'Grabar'; cv.focus(); };
+$('edBack').onclick = () => { stop(); E.back(); };
+
+// ---------- historial ----------
+const snapshot = () => JSON.stringify(E.chart.notes);
+function commit(before) { E.undo.push(before); if (E.undo.length > 200) E.undo.shift(); E.redo = []; refresh(); }
+function undo() { if (!E.undo.length) return; E.redo.push(snapshot()); E.chart.notes = JSON.parse(E.undo.pop()); E.sel.clear(); refresh(); }
+function redo() { if (!E.redo.length) return; E.undo.push(snapshot()); E.chart.notes = JSON.parse(E.redo.pop()); E.sel.clear(); refresh(); }
+
+function refresh() {
+  sortNotes(E.chart.notes);
+  const errs = validate(E.chart);
+  $('edInfo').textContent = `${E.chart.notes.length} fichas · ${E.chart.tempo.bpm} BPM` + (errs.length ? ` · ${errs.length} problema(s): ${errs[0]}` : ' · sin problemas');
+  $('edInfo').classList.toggle('bad', errs.length > 0);
+  $('edBpm').value = E.chart.tempo.bpm; $('edOff').value = E.chart.tempo.offset || 0;
+  $('edBpm').disabled = $('edOff').disabled = !!E.chart.tempo.beats;
+  E.dirty = true;
+}
+$('edBpm').onchange = () => { const b = snapshot(); E.chart.tempo.bpm = +$('edBpm').value || 100; commit(b); };
+$('edOff').onchange = () => { const b = snapshot(); E.chart.tempo.offset = +$('edOff').value || 0; commit(b); };
+
+// ---------- geometría ----------
+const T = () => tempoFns(E.chart.tempo);
+const xOf = (b) => (b - E.view) * E.ppb;
+const bOf = (x) => x / E.ppb + E.view;
+const snapB = (b) => Math.round(b / E.snap) * E.snap;
+const laneOf = (y) => Math.floor((y - RULER) / ROWH);
+
+function resize() {
+  const w = cv.parentElement.clientWidth, h = RULER + ROWH * LANES + 40;
+  const d = window.devicePixelRatio || 1;
+  cv.width = w * d; cv.height = h * d; cv.style.height = h + 'px';
+  c2.setTransform(d, 0, 0, d, 0, 0); E.dirty = true;
+}
+addEventListener('resize', () => { if (!$('editor').classList.contains('hide')) resize(); });
+
+function noteAt(x, y) {
+  const l = laneOf(y);
+  return E.chart.notes.find((n) => n.l === l && x >= xOf(n.b) - 6 && x <= xOf(n.b + n.d) + 10);
+}
+
+// ---------- mouse ----------
+cv.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect(), n = noteAt(e.clientX - r.left, e.clientY - r.top);
+  if (n) { const b = snapshot(); E.chart.notes.splice(E.chart.notes.indexOf(n), 1); E.sel.delete(n); commit(b); }
+});
+cv.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  cv.focus();
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (y < RULER) { E.head = Math.max(0, T().toSec(bOf(x))); if (E.playing) { stop(); play(); } E.dirty = true; return; }
+  const l = laneOf(y); if (l < 0 || l >= LANES) return;
+  const hit = noteAt(x, y), before = snapshot();
+  if (hit) {
+    if (e.shiftKey) { E.sel.has(hit) ? E.sel.delete(hit) : E.sel.add(hit); }
+    else if (!E.sel.has(hit)) { E.sel.clear(); E.sel.add(hit); }
+    E.drag = { kind: 'move', x0: x, l0: l, start: [...E.sel].map((n) => ({ n, b: n.b, l: n.l })), before };
+  } else {
+    const n = { b: Math.max(0, snapB(bOf(x))), l, d: 0 };
+    E.chart.notes.push(n); E.sel.clear(); E.sel.add(n);
+    E.drag = { kind: 'len', n, before };
+  }
+  E.dirty = true;
+});
+addEventListener('mousemove', (e) => {
+  if (!E.drag) return;
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (E.drag.kind === 'len') {
+    const d = snapB(bOf(x)) - E.drag.n.b;
+    E.drag.n.d = d >= E.snap ? d : 0;
+  } else {
+    const db = snapB((x - E.drag.x0) / E.ppb), dl = laneOf(y) - E.drag.l0;
+    for (const s of E.drag.start) { s.n.b = Math.max(0, s.b + db); s.n.l = Math.max(0, Math.min(LANES - 1, s.l + dl)); }
+  }
+  E.dirty = true;
+});
+addEventListener('mouseup', () => { if (E.drag) { const b = E.drag.before; E.drag = null; if (b !== snapshot()) commit(b); } });
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.ctrlKey) { const r = cv.getBoundingClientRect(), bx = bOf(e.clientX - r.left); E.ppb = Math.max(20, Math.min(400, E.ppb * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); E.view = bx - (e.clientX - r.left) / E.ppb; }
+  else E.view = Math.max(-1, E.view + (e.deltaY + e.deltaX) / E.ppb * 0.6);
+  E.dirty = true;
+}, { passive: false });
+
+// ---------- teclado ----------
+cv.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); E.playing ? stop() : play(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); E.sel = new Set(E.chart.notes); E.dirty = true; return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'c') {
+    const s = [...E.sel]; if (!s.length) return;
+    const b0 = Math.min(...s.map((n) => n.b)); E.clip = s.map((n) => ({ b: n.b - b0, l: n.l, d: n.d }));
+    toast(`${s.length} fichas copiadas`); return;
+  }
+  if ((e.ctrlKey || e.metaKey) && k === 'v') {
+    if (!E.clip.length) return;
+    const before = snapshot(), at = snapB(T().toBeat(E.head));
+    const added = E.clip.map((n) => ({ b: at + n.b, l: n.l, d: n.d }));
+    E.chart.notes.push(...added); E.sel = new Set(added);
+    const span = Math.max(...E.clip.map((n) => n.b + n.d)) + E.snap;
+    E.head = T().toSec(at + span); commit(before); return;
+  }
+  if (k === 'delete' || k === 'backspace') {
+    if (!E.sel.size) return;
+    const before = snapshot(); E.chart.notes = E.chart.notes.filter((n) => !E.sel.has(n)); E.sel.clear(); commit(before); return;
+  }
+  if (E.rec && E.playing && k in KEYS && !e.repeat) {
+    const n = { b: Math.max(0, snapB(T().toBeat(playTime()))), l: KEYS[k], d: 0 };
+    E.held[k] = { n, before: snapshot() };
+    E.chart.notes.push(n); E.dirty = true;
+  }
+});
+cv.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase(), h = E.held[k];
+  if (!h) return;
+  delete E.held[k];
+  const d = snapB(T().toBeat(playTime())) - h.n.b;
+  h.n.d = d >= Math.max(1, E.snap * 2) ? d : 0;
+  commit(h.before);
+});
+
+// ---------- reproducción ----------
+const playTime = () => (E.playing ? E.playFrom + (E.mixer.ac.currentTime - E.playStart) : E.head);
+function play() {
+  if (!E.buf) return toast('Carga un audio primero');
+  ctx();
+  E.mixer = new Mixer(); E.mixer.add('ref', E.buf);
+  const ac = E.mixer.ac, at = ac.currentTime + 0.05;
+  const src = ac.createBufferSource(); src.buffer = E.buf; src.connect(E.mixer.tracks.ref.gain);
+  src.start(at, Math.max(0, E.head)); E.mixer.tracks.ref.src = src;
+  E.playFrom = E.head; E.playStart = at + (ac.outputLatency || 0); E.playing = true; E.lastTic = E.head;
+  $('edPlay').textContent = 'Pausa';
+}
+function stop() {
+  if (!E.playing) return;
+  E.head = playTime(); E.playing = false; E.mixer.stop();
+  $('edPlay').textContent = 'Reproducir';
+}
+$('edPlay').onclick = () => { E.playing ? stop() : play(); cv.focus(); };
+
+function tic(ac) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = 1800; g.gain.setValueAtTime(0.25, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.04);
+  o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.05);
+}
+
+// ---------- dibujo ----------
+function frame() {
+  if ($('editor').classList.contains('hide')) return;
+  if (E.playing) {
+    const t = playTime(), tb = T().toBeat(t);
+    if (E.tic) { const lb = T().toBeat(E.lastTic); if (E.chart.notes.some((n) => n.b > lb && n.b <= tb)) tic(E.mixer.ac); }
+    E.lastTic = t;
+    const w = cv.clientWidth / E.ppb;
+    if (tb > E.view + w * 0.8 || tb < E.view) E.view = tb - w * 0.2;
+    if (E.buf && t > E.buf.duration) stop();
+    E.dirty = true;
+  }
+  if (E.dirty) { draw(); E.dirty = false; }
+  requestAnimationFrame(frame);
+}
+
+function draw() {
+  const W = cv.clientWidth, H = RULER + ROWH * LANES + 40, tf = T();
+  c2.fillStyle = COL.bg; c2.fillRect(0, 0, W, H);
+  // forma de onda
+  if (E.peaks) {
+    c2.fillStyle = 'rgba(255,255,255,.08)';
+    const mid = RULER + ROWH * LANES / 2, amp = ROWH * LANES / 2;
+    for (let x = 0; x < W; x += 2) {
+      const s = tf.toSec(bOf(x)), i = Math.floor(s * 200);
+      if (i < 0 || i >= E.peaks.length) continue;
+      const v = E.peaks[i] * amp; c2.fillRect(x, mid - v, 2, v * 2);
+    }
+  }
+  // carriles
+  for (let l = 0; l < LANES; l++) {
+    c2.fillStyle = l % 2 ? 'rgba(255,255,255,.025)' : 'rgba(255,255,255,.05)';
+    c2.fillRect(0, RULER + l * ROWH, W, ROWH);
+  }
+  // grilla
+  const b0 = Math.floor(bOf(0) / E.snap) * E.snap, b1 = bOf(W);
+  for (let b = b0; b <= b1; b += E.snap) {
+    const x = xOf(b), isBeat = Math.abs(b - Math.round(b)) < 1e-6, isBar = isBeat && Math.round(b) % 4 === 0;
+    c2.fillStyle = isBar ? 'rgba(255,229,0,.45)' : isBeat ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.07)';
+    c2.fillRect(Math.round(x), RULER, 1, ROWH * LANES);
+    if (isBar && b >= 0) { c2.fillStyle = COL.yel; c2.font = '12px Rubik, sans-serif'; c2.fillText('compás ' + (Math.round(b) / 4 + 1), x + 3, 17); }
+  }
+  c2.fillStyle = 'rgba(255,255,255,.1)'; c2.fillRect(0, RULER - 1, W, 1);
+  // fichas
+  for (const n of E.chart.notes) {
+    const x = xOf(n.b), x2 = xOf(n.b + n.d), y = RULER + n.l * ROWH;
+    if (x2 < -20 || x > W + 20) continue;
+    const sel = E.sel.has(n);
+    if (n.d > 0) { c2.fillStyle = sel ? 'rgba(255,229,0,.45)' : 'rgba(255,46,154,.45)'; c2.fillRect(x, y + ROWH * 0.32, x2 - x, ROWH * 0.36); }
+    c2.fillStyle = sel ? COL.yel : COL.pink;
+    c2.fillRect(x - 5, y + 6, 12, ROWH - 12);
+  }
+  for (let l = 0; l < LANES; l++) { c2.fillStyle = 'rgba(255,255,255,.5)'; c2.font = '12px Rubik, sans-serif'; c2.fillText(String(l + 1) + ' ' + 'DFJK'[l], 4, RULER + l * ROWH + 16); }
+  // cabezal
+  const hx = xOf(tf.toBeat(playTime()));
+  c2.fillStyle = COL.grn; c2.fillRect(hx, 0, 2, RULER + ROWH * LANES);
+  c2.fillStyle = 'rgba(255,255,255,.6)'; c2.font = '12px Rubik, sans-serif';
+  c2.fillText(`${playTime().toFixed(2)} s · pulso ${tf.toBeat(playTime()).toFixed(2)}`, 6, H - 14);
+}
+
+// ---------- acciones ----------
+$('edAuto').onclick = async () => {
+  if (!E.buf) return toast('Carga un audio primero');
+  busy('Armando fichas automáticas…', 0);
+  const an = await analyzeBuffer(E.buf, (f) => { $('busyB').style.width = Math.round(f * 100) + '%'; });
+  unbusy();
+  const before = snapshot();
+  const auto = buildChart(an, E.diff, E.kind);
+  if (!E.chart.notes.length || !E.chart.tempo.beats) E.chart.tempo = auto.tempo;
+  // las fichas automáticas usan la grilla detectada; si la ficha tenía otro tempo, se convierten por tiempo
+  const from = tempoFns(auto.tempo), to = T();
+  E.chart.notes = auto.notes.map((n) => {
+    const b = snapB(to.toBeat(from.toSec(n.b)));
+    return { b, l: n.l, d: n.d ? Math.max(E.snap, snapB(to.toBeat(from.toSec(n.b + n.d))) - b) : 0 };
+  });
+  E.sel.clear(); commit(before);
+  toast('Fichas automáticas listas. Corrige lo que no calce.');
+};
+
+$('edCopyFrom').onchange = async () => {
+  const d = +$('edCopyFrom').value; $('edCopyFrom').value = '';
+  if (Number.isNaN(d) || !E.song) return;
+  const { data } = await sb.from('charts').select('data').eq('song_id', E.song.id).eq('kind', E.kind).eq('difficulty', d).maybeSingle();
+  if (!data) return toast('Esa dificultad no tiene fichas');
+  const before = snapshot(); E.chart.notes = data.data.notes.map((n) => ({ ...n })); E.chart.tempo = data.data.tempo; commit(before);
+  toast('Copiadas las fichas de ' + DIFFS[d]);
+};
+
+async function save(published) {
+  const errs = validate(E.chart);
+  if (errs.length && published) return toast('No se puede publicar: ' + errs[0]);
+  E.chart.kind = E.kind; E.chart.difficulty = E.diff; delete E.chart.auto;
+  const { data, error } = await sb.from('charts').upsert(
+    { song_id: E.song.id, kind: E.kind, difficulty: E.diff, data: E.chart, published, updated_at: new Date().toISOString() },
+    { onConflict: 'song_id,kind,difficulty' }).select('id').single();
+  if (error) return toast(error.message);
+  E.chartId = data.id; $('edState').textContent = published ? 'publicada' : 'borrador';
+  toast(published ? 'Publicada: tus amigos ya la ven' : 'Borrador guardado');
+}
+$('edSave').onclick = () => save(false);
+$('edPublish').onclick = () => save(true);
+
+$('edTest').onclick = async () => {
+  if (!E.chart.notes.length) return toast('No hay fichas');
+  stop();
+  const { playLocal } = await import('../play.js');
+  const song = E.song || { title: 'Prueba', local: { mix: E.buf } };
+  await playLocal({ song, chart: E.chart, chartId: null, diff: E.diff, two: false, me: null, onExit: () => { show('editor'); resize(); E.dirty = true; requestAnimationFrame(frame); } });
+};
+
+// modo local: abrir audio, importar y exportar JSON
+$('edOpenAudio').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  E.buf = await decode(await f.arrayBuffer()); E.peaks = peaks(E.buf);
+  if (!E.chart.notes.length) { const an = await analyzeBuffer(E.buf); E.chart.tempo = { bpm: Math.round(an.bpm * 100) / 100, beats: an.beatTimes.map((t) => Math.round(t * 1e4) / 1e4) }; }
+  refresh();
+};
+$('edImport').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const before = snapshot(); E.chart = JSON.parse(await f.text()); E.undo.push(before); refresh(); } catch (err) { toast('Ese archivo no es una ficha válida'); }
+};
+$('edExport').onclick = () => {
+  E.chart.kind = E.kind; E.chart.difficulty = E.diff;
+  const blob = new Blob([JSON.stringify(E.chart)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${E.kind}_${E.diff}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
