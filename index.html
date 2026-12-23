@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cumbia Tiles</title>
+<meta name="theme-color" content="#160822">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cumbia Tiles">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  html,body{margin:0;height:100%;background:#160822;color:#fff5fb;font:16px/1.5 system-ui,sans-serif}
+  main{height:100%;display:grid;place-items:center;text-align:center;padding:24px}
+  h1{font:900 40px/1 Impact,system-ui,sans-serif;color:#ffe500;margin:0 0 8px}
+  p{color:#c4add4}
+</style>
+</head>
+<body>
+<main><div><h1>CUMBIA TILES</h1><p id="msg">Cargando la versión del juego…</p></div></main>
+<script>
+// Cargador: pregunta a Supabase qué versión está activa y abre esa carpeta (v/<versión>/).
+// Así, cambiar la versión activa desde el panel de administrador actualiza a todos.
+// Los valores https://jusdmbjkyjxxkmoubxwo.supabase.co y sb_publishable_R1tx7dWRvmGLYZJaAG8mFQ_OROrKvAl los reemplaza GitHub Actions al publicar.
+(function () {
+  var URL_ = 'https://jusdmbjkyjxxkmoubxwo.supabase.co', KEY = 'sb_publishable_R1tx7dWRvmGLYZJaAG8mFQ_OROrKvAl';
+  var msg = document.getElementById('msg');
+  var go = function (v) {
+    try { localStorage.setItem('ct_ver', v); } catch (e) {}
+    location.replace('v/' + encodeURIComponent(v) + '/' + location.search + location.hash);
+  };
+  var fallback = function () {
+    var v = null; try { v = localStorage.getItem('ct_ver'); } catch (e) {}
+    if (v) go(v); else msg.textContent = 'No hay conexión y es la primera vez que abres el juego. Prueba de nuevo con internet.';
+  };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  // Las llaves nuevas de Supabase (sb_publishable_...) van solo en apikey. Antes:
+  // fetch(URL_ + '/rest/v1/app_config?select=active_version&id=eq.1', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY } })
+  fetch(URL_ + '/rest/v1/app_config?select=active_version&id=eq.1', { headers: { apikey: KEY } })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (rows) {
+      var v = rows && rows[0] && rows[0].active_version;
+      if (v) go(v); else msg.textContent = 'Todavía no hay una versión activa. El administrador la activa desde su panel.';
+    })
+    .catch(fallback);
+})();
+</script>
+</body>
+</html>

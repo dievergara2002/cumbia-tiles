@@ -1,0 +1,16 @@
+{
+  "name": "Cumbia Tiles",
+  "short_name": "Cumbia Tiles",
+  "description": "Juego de ritmo tipo Piano Tiles con cumbia, para invitados.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#160822",
+  "theme_color": "#160822",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
