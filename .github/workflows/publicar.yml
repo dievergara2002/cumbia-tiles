@@ -74,6 +74,11 @@ jobs:
           URL: ${{ env.SUPABASE_URL }}
           KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          # Sin la llave secreta el juego igual se publica; solo falta registrar la versión a mano.
+          if [ -z "$KEY" ]; then
+            echo "::warning::Falta el secreto SUPABASE_SERVICE_ROLE_KEY: registra $VERSION en Supabase."
+            exit 0
+          fi
           NOTES="$(git tag -l --format='%(contents:subject)' "$VERSION")"
           BODY="$(jq -nc --arg v "$VERSION" --arg n "$NOTES" '{version:$v, notes:$n}')"
           # Las llaves nuevas de Supabase (sb_secret_...) van solo en "apikey". Antes, en los dos curl:
