@@ -11,7 +11,7 @@ on:
       - .github/workflows/armar-apk.yml
 
 permissions:
-  contents: read
+  contents: write # para dejar el APK sin firmar en su rama
 
 jobs:
   apk:
@@ -45,3 +45,12 @@ jobs:
           name: cumbia-tiles-sin-firmar
           path: ${{ runner.temp }}/proyecto/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      # Deja el mismo archivo en la rama "apk-sin-firmar", para poder bajarlo con git.
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ${{ runner.temp }}/proyecto/app/build/outputs/apk/release
+          publish_branch: apk-sin-firmar
+          force_orphan: true
+          commit_message: APK sin firmar
