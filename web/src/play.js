@@ -6,8 +6,12 @@ import { Game } from './engine.js';
 import { Mixer, loadBuffer, cutBuffer, ctx } from './audio.js';
 import { toPlayNotes, tempoFns, lookFor, cutChart } from './chart.js';
 import { audioUrl, saveScore, ranking } from './supa.js';
-import { HIT_Y, VERSUS, COL, REACTIONS, KINDS, DIFFS } from './config.js';
+import { HIT_Y, VERSUS, LAPS, lapRate, COL, REACTIONS, KINDS, DIFFS } from './config.js';
 import { $, esc, busy, unbusy, settings } from './ui.js';
+import aplausosUrl from './sonidos/aplausos.mp3?url';
+import vida1 from './sonidos/vida-1.mp3?url';
+import vida2 from './sonidos/vida-2.mp3?url';
+import vida3 from './sonidos/vida-3.mp3?url';
 
 const cv = () => $('cv');
 
@@ -38,8 +42,44 @@ function beatsOf(chart, duration, loops = 1) {
 
 const lastEnd = (notes) => notes.reduce((m, n) => Math.max(m, n.t + n.dur), 0);
 
+// ---------- aplausos ----------
+// Suenan al completar cada vuelta de un tema y al terminar cualquier partida (si perdiste, después del sonido de la vida).
+let claps = null;
+function applaud() {
+  stopClaps();
+  const mine = claps = { src: null, gain: null };
+  loadBuffer(aplausosUrl).then((buf) => {
+    if (claps !== mine) return; // ya salió de los resultados
+    const ac = ctx();
+    mine.gain = ac.createGain(); mine.gain.connect(ac.destination);
+    mine.src = ac.createBufferSource(); mine.src.buffer = buf;
+    mine.src.connect(mine.gain); mine.src.start();
+  }).catch(() => {}); // sin aplausos, pero los resultados salen igual
+}
+function stopClaps() {
+  const c = claps; claps = null;
+  if (!c || !c.src) return;
+  const now = ctx().currentTime;
+  c.gain.gain.setValueAtTime(1, now); c.gain.gain.linearRampToValueAtTime(0, now + 0.3); c.src.stop(now + 0.35);
+}
+
+// ---------- vida perdida ----------
+// Suena un segundo de uno de estos audios, al azar y sin repetir hasta que hayan salido los tres.
+// Dura menos que la espera del final (1,2 s), así que los aplausos vienen después.
+const LOST = [vida1, vida2, vida3];
+let bag = [], lostSrc = null;
+function lostLife() {
+  if (!bag.length) bag = [...LOST];
+  loadBuffer(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]).then((buf) => {
+    if (lostSrc) try { lostSrc.stop(); } catch (e) { /* ya terminó */ }
+    lostSrc = ctx().createBufferSource(); lostSrc.buffer = buf;
+    lostSrc.connect(ctx().destination); lostSrc.start();
+  }).catch(() => {});
+}
+
 // ---------- pantalla de juego ----------
 function enterGame({ pausable, reactions }) {
+  for (const u of [aplausosUrl, ...LOST]) loadBuffer(u).catch(() => {}); // se bajan mientras juega, para que suenen al tiro
   for (const el of document.querySelectorAll('.screen')) el.classList.add('hide');
   cv().classList.remove('hide');
   $('pause').classList.toggle('hide', !pausable);
@@ -56,7 +96,7 @@ function results(html, actions) {
   leaveGame();
   $('resBody').innerHTML = html;
   $('resActs').innerHTML = actions.map((a, i) => `<button class="btn${i ? ' ghost' : ''}" data-i="${i}">${esc(a.label)}</button>`).join('');
-  $('resActs').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('results').classList.add('hide'); actions[+b.dataset.i].go(); } };
+  $('resActs').onclick = (e) => { const b = e.target.closest('button'); if (b) { stopClaps(); $('results').classList.add('hide'); actions[+b.dataset.i].go(); } };
   $('results').classList.remove('hide');
 }
 
@@ -73,8 +113,10 @@ async function rankingHTML(chartId, myId) {
 
 // =====================================================================
 // SOLO o BATALLA EN UN CELULAR
+// En solo, al terminar el tema con vidas suenan los aplausos y parte otra vuelta más rápida (LAPS), hasta
+// quedarse sin vidas o terminar desde la pausa. once = una sola vuelta (batalla y «Probar» del editor).
 // =====================================================================
-export async function playLocal({ song, chart: full, chartId, diff, two, me, onExit }) {
+export async function playLocal({ song, chart: full, chartId, diff, two, me, onExit, once = two }) {
   const chart = cutChart(full, song.cut);
   const tracks = await loadTracks(song, ['mix'], 1.2);
   const mixer = new Mixer(); mixer.offsetMs = settings.offsetMs;
@@ -85,20 +127,43 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
     ? [{ name: settings.n2 || 'Arriba', color: COL.pink, rot: true }, { name: settings.n1 || 'Abajo', color: COL.grn }]
     : [{ name: '', color: COL.pink }];
 
+  let laps = 0, lapEnd = endT, lapFrom = 0; // vueltas completas, fin de la vuelta actual y partida de la que viene
+  const beats = beatsOf(chart, tracks.mix.duration), beats0 = beats.filter((t) => t <= endT);
+  const nextLap = () => {
+    laps++; applaud();
+    lapFrom = mixer.lap(lapEnd, lapRate(laps), LAPS.gap);
+    game.addNotes(notes.map((n) => ({ ...n, t: n.t + lapFrom })));
+    beats.splice(beats.findLastIndex((t) => t <= lapEnd) + 1);
+    beats.push(...beats0.map((t) => t + lapFrom));
+    lapEnd = lapFrom + endT;
+  };
   const game = new Game(cv(), {
     // look: LOOK[diff], minGap: MIN_GAP[diff]
-    players, notes, look, lives: settings.lives, endT,
-    beats: beatsOf(chart, tracks.mix.duration), clock: () => mixer.songTime(),
-    onEvent: (e) => { if (e.type === 'dead' && game.players.every((p) => !p.alive)) mixer.stop(0.6); },
+    players, notes, look, lives: settings.lives, endT: once ? endT : Infinity,
+    beats, clock: () => mixer.songTime(),
+    overlay: once ? null : (c, W, H, now) => {
+      const p = game.players[0];
+      if (p.alive && now >= lapEnd) nextLap();
+      if (!laps) return;
+      const put = (txt, x, y, size, col) => { c.font = `${size}px Bungee, Impact, sans-serif`; c.lineJoin = 'round'; c.lineWidth = Math.max(3, size / 8); c.strokeStyle = COL.bg; c.strokeText(txt, x, y); c.fillStyle = col; c.fillText(txt, x, y); };
+      c.textBaseline = 'middle'; c.textAlign = 'right';
+      put('x' + lapRate(laps).toFixed(1), W - 64, 32, 14, COL.cyan);
+      if (now >= lapFrom || !p.alive) return;
+      c.textAlign = 'center';
+      put(`¡VUELTA ${laps + 1}!`, W / 2, H * 0.4, Math.min(44, W * 0.11), COL.yel);
+      put('MÁS RÁPIDO', W / 2, H * 0.4 + 38, 18, '#fff');
+    },
+    onEvent: (e) => { if (e.type === 'miss') lostLife(); if (e.type === 'dead' && game.players.every((p) => !p.alive)) mixer.stop(0.6); },
     onEnd: async (g) => {
       mixer.stop(0.8);
-      const again = { label: two ? 'Revancha' : 'Otra vez', go: () => playLocal({ song, chart: full, chartId, diff, two, me, onExit }) };
+      if (!laps || g.players.every((p) => !p.alive)) applaud(); // al salir desde la pausa con vueltas listas ya sonaron
+      const again = { label: two ? 'Revancha' : 'Otra vez', go: () => playLocal({ song, chart: full, chartId, diff, two, me, onExit, once }) };
       const back = { label: 'Menú', go: onExit };
       if (!two) {
-        const p = g.players[0], st = Game.stars(p), full = p.alive && p.cnt.m === 0;
+        const p = g.players[0], st = Game.stars(p, laps > 0), full = p.alive && p.cnt.m === 0;
         if (chartId && me) await saveScore({ chart_id: chartId, mode: 'solo', score: p.score, max_combo: p.maxCombo, misses: p.cnt.m });
         const rank = chartId ? await rankingHTML(chartId, me?.user.id) : '';
-        results(`<h2>${p.alive ? (full ? '¡FULL COMBO!' : '¡TERMINASTE!') : '¡TE CAÍSTE!'}</h2>${starHTML(st)}<div class="score">${p.score}</div>
+        results(`<h2>${laps ? `¡${laps} ${laps > 1 ? 'VUELTAS' : 'VUELTA'}!` : p.alive ? (full ? '¡FULL COMBO!' : '¡TERMINASTE!') : '¡TE CAÍSTE!'}</h2>${starHTML(st)}<div class="score">${p.score}</div>
           <p class="note">${esc(song.title)} · ${DIFFS[diff]}</p>${statHTML(p)}${rank}`, [again, back]);
       } else {
         const [top, bot] = g.players;
@@ -111,10 +176,11 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
   });
 
   // pausa
-  $('pause').onclick = () => { game.paused = true; mixer.pause(); $('pmenu').classList.remove('hide'); };
+  // con una vuelta lista, salir termina la partida y guarda el puntaje
+  $('pause').onclick = () => { $('quit').textContent = laps ? 'Terminar y guardar puntaje' : 'Volver al menú'; game.paused = true; mixer.pause(); $('pmenu').classList.remove('hide'); };
   $('resume').onclick = () => { $('pmenu').classList.add('hide'); mixer.resume().then(() => { game.paused = false; }); };
-  $('restart').onclick = () => { $('pmenu').classList.add('hide'); game.stop(); mixer.stop(); playLocal({ song, chart: full, chartId, diff, two, me, onExit }); };
-  $('quit').onclick = () => { $('pmenu').classList.add('hide'); game.stop(); mixer.stop(); leaveGame(); onExit(); };
+  $('restart').onclick = () => { $('pmenu').classList.add('hide'); game.stop(); mixer.stop(); stopClaps(); playLocal({ song, chart: full, chartId, diff, two, me, onExit, once }); };
+  $('quit').onclick = () => { $('pmenu').classList.add('hide'); if (laps) { stopClaps(); game.finish(); return; } game.stop(); mixer.stop(); leaveGame(); onExit(); };
   document.onvisibilitychange = () => { if (document.hidden && game.on && !game.paused) $('pause').onclick(); };
 
   if (location.search.includes('debug')) window.__game = game; // para pruebas automáticas
@@ -141,17 +207,21 @@ export async function playVersus({ room, song, charts: fulls, startAt, me, onExi
   const bubbles = [];
   let over = false, outcome = null;
 
-  const speedAt = (t) => Math.min(VERSUS.maxSpeed, 1 + VERSUS.speedStep * Math.floor(Math.max(0, t) / VERSUS.rampEvery));
+  // la música se apura en cada vuelta; entre eso y la subida cada 15 s no se pasa de VERSUS.maxSpeed
+  const rateAt = (t) => lapRate(Math.floor(Math.max(0, t) / D));
+  // antes: Math.min(VERSUS.maxSpeed, ...)
+  const speedAt = (t) => Math.min(Math.max(1, VERSUS.maxSpeed / rateAt(t)), 1 + VERSUS.speedStep * Math.floor(Math.max(0, t) / VERSUS.rampEvery));
   const game = new Game(cv(), {
     players: [{ name: me.nickname, color: COL.grn }],
     // notes: [...loopNotes(0), ...loopNotes(1)], look: LOOK[1], minGap: MIN_GAP[2]
     notes: loopNotes(0), look: HIT_Y / VERSUS.startSpeed, lives: VERSUS.maxErrors, endT: Infinity,
     beats: beatsOf(charts[0], D, 30), clock: () => mixer.songTime(), speedAt,
     onEvent: (e) => {
+      if (e.type === 'miss') lostLife();
       if (e.type === 'dead' && !over) { over = true; outcome = 'lose'; room.send('dead'); setTimeout(() => game.finish(), 1200); }
     },
     overlay: (c, W, H, now) => {
-      if (now > (loaded - 1) * D - 4) { game.addNotes(loopNotes(loaded)); loaded++; }
+      if (now > (loaded - 1) * D - 4) { game.addNotes(loopNotes(loaded)); mixer.lap(loaded * D, lapRate(loaded)); loaded++; }
       c.fillStyle = 'rgba(22,8,34,.75)'; c.fillRect(W - 150, 70, 140, 52);
       c.textAlign = 'right'; c.textBaseline = 'middle';
       c.font = '13px Bungee, Impact, sans-serif'; c.fillStyle = COL.pink; c.fillText(foe.nick.toUpperCase().slice(0, 12), W - 18, 86);
@@ -163,7 +233,8 @@ export async function playVersus({ room, song, charts: fulls, startAt, me, onExi
       mixer.stop(0.6); clearInterval(tick); room.handlers = {};
       const p = game.players[0];
       const win = outcome === 'win';
-      results(`<h2>${win ? '¡GANASTE!' : 'PERDISTE'}</h2><p class="note">${esc(song.title)} · aguantaste hasta x${speedAt(game.now).toFixed(2)}</p>
+      applaud(); // al que pierde le suena primero la vida perdida
+      results(`<h2>${win ? '¡GANASTE!' : 'PERDISTE'}</h2><p class="note">${esc(song.title)} · aguantaste hasta x${(speedAt(game.now) * rateAt(game.now)).toFixed(2)}</p>
         <div class="vs"><div class="${win ? 'win' : ''}"><strong style="color:${COL.grn}">${esc(me.nickname)}</strong><div class="score">${p.score}</div><p>${p.errors} errores</p></div>
         <div class="${win ? '' : 'win'}"><strong style="color:${COL.pink}">${esc(foe.nick)}</strong><div class="score">${foe.score}</div><p>${foe.errors} errores</p></div></div>`,
       [{ label: 'Volver a la sala', go: onExit }]);
@@ -181,7 +252,9 @@ export async function playVersus({ room, song, charts: fulls, startAt, me, onExi
 
   if (location.search.includes('debug')) { window.__game = game; window.__mixer = mixer; }
   enterGame({ pausable: false, reactions: true });
-  mixer.start(room.toCtxTime(startAt, ctx()), { loop: true });
+  // antes: mixer.start(..., { loop: true })  (todas las vueltas a la misma velocidad)
+  mixer.start(room.toCtxTime(startAt, ctx()));
+  mixer.lap(D, lapRate(1));
   game.start();
 }
 
@@ -219,7 +292,7 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
       bubbles.forEach((b) => { const a = 1 - (now - b.at) / 2; if (a <= 0) return; c.globalAlpha = a; c.textAlign = 'center'; c.font = '28px Bungee, Impact, sans-serif'; c.fillStyle = COL.yel; c.fillText(b.txt, W / 2, H * 0.4 - (1 - a) * 40); c.globalAlpha = 1; });
     },
     onEnd: async (g) => {
-      mixer.stop(0.8); clearInterval(tick);
+      mixer.stop(0.8); clearInterval(tick); applaud();
       const p = g.players[0];
       room.send('state', { score: p.score, done: true });
       await new Promise((r) => setTimeout(r, 700));

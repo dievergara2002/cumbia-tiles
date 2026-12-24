@@ -607,7 +607,7 @@ $('edTest').onclick = async () => {
   const { playLocal } = await import('../play.js');
   if (!cutChart(E.chart, E.cut).notes.length) return toast('No quedan fichas en el pedazo elegido');
   const song = { ...(E.song || { title: 'Prueba', local: { mix: E.buf } }), cut: E.cut };
-  await playLocal({ song, chart: E.chart, chartId: null, diff: E.diff, two: false, me: null, onExit: () => { show('editor'); resize(); E.dirty = true; requestAnimationFrame(frame); } });
+  await playLocal({ song, chart: E.chart, chartId: null, diff: E.diff, two: false, me: null, once: true, onExit: () => { show('editor'); resize(); E.dirty = true; requestAnimationFrame(frame); } });
 };
 
 // modo local: abrir audio, importar y exportar JSON

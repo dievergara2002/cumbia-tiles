@@ -25,6 +25,14 @@ export const TILE_H = 0.25; // alto de una ficha (parte de la pantalla)
 export const SPEED = [[0.45, 0.85], [0.6, 1.1], [0.75, 1.4]];
 export const HIT_Y = 0.8;   // dónde cae el pulso (parte de la pantalla, desde arriba)
 
+// Cada vuelta al mismo tema va más rápida, música y fichas juntas (solo y versus)
+export const LAPS = {
+  step: 0.1,         // cuánto sube cada vuelta (10 %)
+  max: 2,            // velocidad máxima de la música
+  gap: 3.2,          // segundos entre una vuelta y otra en solo (caben los 3 s de aplausos)
+};
+export const lapRate = (k) => Math.min(LAPS.max, 1 + LAPS.step * k);
+
 // Versus de supervivencia
 export const VERSUS = {
   maxErrors: 10,     // al llegar a esta cantidad de errores, pierdes

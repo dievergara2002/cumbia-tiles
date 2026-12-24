@@ -349,8 +349,9 @@ export class Game {
   }
 
   // Estrellas como Piano Tiles: 3 si llegas al final, si no según cuánto avanzaste
-  static stars(p) {
-    if (p.alive) return 3;
+  // done = completó al menos una vuelta
+  static stars(p, done = false) {
+    if (p.alive || done) return 3;
     const f = p.resolved / (p.notes.length || 1);
     return f >= 2 / 3 ? 2 : f >= 1 / 3 ? 1 : 0;
   }

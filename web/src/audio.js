@@ -81,6 +81,8 @@ export class Mixer {
     this.t0 = 0; this.loop = false; this.duration = 0;
     this.lastCt = -1; this.lastPn = 0; this.lastT = -99; this.paused = false;
     this.offsetMs = 0;
+    this.segs = [];        // cambios de velocidad: desde el segundo `s` del tema (a la hora `at`) va a `rate`
+    this.old = [];         // pistas de vueltas ya programadas, para poder apagarlas
   }
   add(name, buf) {
     const gain = this.ac.createGain();
@@ -99,6 +101,30 @@ export class Mixer {
       t.src = s;
     }
     this.lastT = -99; this.lastCt = -1;
+    this.segs = [{ s: 0, at, rate: 1 }]; this.old = [];
+  }
+  // Programa otra vuelta del tema a velocidad `rate`. `from` = segundo del tema en que cambia la velocidad;
+  // la música parte `gap` segundos reales después. Devuelve en qué segundo del tema parte la vuelta.
+  // Las fichas usan songTime(), así que se apuran igual que la música.
+  lap(from, rate, gap = 0) {
+    const last = this.segs[this.segs.length - 1], at = last.at + (from - last.s) / last.rate, on = at + gap;
+    this.segs.push({ s: from, at, rate });
+    const now = this.ac.currentTime;
+    for (const t of Object.values(this.tracks)) {
+      if (t.src) this.old.push({ src: t.src, gain: t.gain });
+      const s = this.ac.createBufferSource(), gain = this.ac.createGain();
+      s.buffer = t.buf; s.playbackRate.value = rate;
+      s.connect(gain); gain.connect(this.master);
+      const late = Math.max(0, now - on) * rate; // si el celular estuvo dormido, entra donde va
+      if (late < t.buf.duration) s.start(Math.max(on, now), late);
+      t.src = late < t.buf.duration ? s : null; t.gain = gain;
+    }
+    if (gap) this.old.splice(0).forEach((o) => this.#fade(o, 0.8));
+    return from + gap * rate;
+  }
+  #fade(o, fade) {
+    const now = this.ac.currentTime;
+    try { o.gain.gain.setValueAtTime(o.gain.gain.value, now); o.gain.gain.linearRampToValueAtTime(0, now + fade); o.src.stop(now + fade + 0.05); } catch (e) { /* ya estaba detenida */ }
   }
   // Prende o apaga un instrumento con una rampa corta (sin clics)
   set(name, on) {
@@ -113,7 +139,11 @@ export class Mixer {
     if (this.paused) return this.lastT;
     const ct = this.ac.currentTime, pn = performance.now();
     if (ct !== this.lastCt) { this.lastCt = ct; this.lastPn = pn; }
-    const t = ct + Math.min(0.1, (pn - this.lastPn) / 1000) - this.t0 - this.latency();
+    // antes: const t = ct + ... - this.t0 - this.latency();  (una sola velocidad)
+    const u = ct + Math.min(0.1, (pn - this.lastPn) / 1000) - this.latency();
+    let g = this.segs[0] || { s: 0, at: this.t0, rate: 1 };
+    for (const x of this.segs) if (x.at <= u) g = x;
+    const t = g.s + (u - g.at) * g.rate;
     this.lastT = Math.max(this.lastT, t);
     return this.lastT;
   }
@@ -129,6 +159,7 @@ export class Mixer {
       } catch (e) { /* ya estaba detenida */ }
       t.src = null;
     }
+    this.old.splice(0).forEach((o) => this.#fade(o, fade));
     if (this.ac.state === 'suspended') this.ac.resume().catch(() => {});
     this.paused = false;
   }
