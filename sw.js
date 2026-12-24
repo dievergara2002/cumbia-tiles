@@ -1,8 +1,8 @@
 // Service worker mínimo: permite instalar la app y abrir el cargador sin internet.
 // El juego en sí (carpetas v/...) siempre se pide a la red para que las versiones no se mezclen.
-const CACHE = 'ct-loader-1';
+const CACHE = 'ct-loader-2'; // antes: ct-loader-1
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png'])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png', 'portada.jpg'])));
   self.skipWaiting();
 });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
