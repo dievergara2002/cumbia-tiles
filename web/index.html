@@ -187,6 +187,16 @@
     <span class="note" id="edTime"></span>
     <input type="range" id="edSeek" min="0" max="1" step="0.1" value="0" aria-label="Momento de la canción">
   </div>
+  <details class="edcut">
+    <summary>Acortar canción · <span id="edCutInfo"></span></summary>
+    <label>Empieza en <b id="edTA">0:00</b><input type="range" id="edRangeA" min="0" max="1" step="0.1" value="0"></label>
+    <label>Termina en <b id="edTB">0:00</b><input type="range" id="edRangeB" min="0" max="1" step="0.1" value="1"></label>
+    <div class="edbar">
+      <button class="btn small ghost" id="edCutA">Empieza aquí</button>
+      <button class="btn small ghost" id="edCutB">Termina aquí</button>
+      <button class="btn small ghost" id="edCutAll">Completa</button>
+    </div>
+  </details>
   <div class="edwrap"><canvas id="edCv" tabindex="0"></canvas></div>
   <div id="edPads" class="hide"><button data-lane="0">1</button><button data-lane="1">2</button><button data-lane="2">3</button><button data-lane="3">4</button></div>
   <div class="edbar">
@@ -195,6 +205,14 @@
     <button class="btn small ghost" id="edRight" aria-label="Mover ficha después">▶</button>
     <button class="btn small ghost" id="edUp" aria-label="Subir de carril">▲</button>
     <button class="btn small ghost" id="edDown" aria-label="Bajar de carril">▼</button>
+  </div>
+  <div class="edbar" id="edFigs">
+    <span class="note">Duración</span>
+    <button class="btn small ghost" data-d="0">Toque</button>
+    <button class="btn small ghost" data-d="0.5">Corchea</button>
+    <button class="btn small ghost" data-d="1">Negra</button>
+    <button class="btn small ghost" data-d="2">Blanca</button>
+    <button class="btn small ghost" data-d="4">Redonda</button>
   </div>
   <div class="edbar">
     <button class="btn small ghost" id="edUndo">Deshacer</button>
@@ -217,13 +235,6 @@
     <span id="edLocal" class="hide"><label class="btn small ghost" for="edOpenAudio">Abrir audio</label><input id="edOpenAudio" type="file" accept="audio/*" class="hide">
       <label class="btn small ghost" for="edImport">Importar JSON</label><input id="edImport" type="file" accept=".json" class="hide">
       <button class="btn small" id="edExport">Exportar JSON</button></span>
-  </div>
-  <div class="edbar">
-    <span class="note">Acortar canción</span>
-    <button class="btn small ghost" id="edCutA">Empieza aquí</button>
-    <button class="btn small ghost" id="edCutB">Termina aquí</button>
-    <button class="btn small ghost" id="edCutAll">Completa</button>
-    <span class="note" id="edCutInfo"></span>
   </div>
   <p class="note forTouch">Toca un espacio vacío para poner una ficha. Toca una ficha para elegirla y muévela con las flechas, o arrástrala: de lado cambia el momento, arriba o abajo cambia el carril. Arrastra el fondo para avanzar, y usa dos dedos para acercar. Con Grabar pones fichas tocando los 4 botones mientras suena.</p>
   <p class="note forMouse">Clic pone ficha (arrastra = larga) · shift+clic selecciona varias · clic derecho borra · espacio reproduce · ctrl+rueda zoom · Grabar + D F J K mientras suena · ctrl+C / ctrl+V repite patrones.</p>

@@ -77,6 +77,7 @@ async function loadAll() {
   }
   unbusy();
   E.undo = []; E.redo = []; E.sel.clear(); E.head = 0; E.view = -1;
+  setCut(E.cut);
   refresh(); // ordena las fichas, por eso va antes de anotar lo guardado
   E.saved = full(); E.leave = false;
 }
@@ -314,6 +315,15 @@ function nudge(db, dl) {
 }
 $('edLeft').onclick = () => nudge(-1, 0); $('edRight').onclick = () => nudge(1, 0);
 $('edUp').onclick = () => nudge(0, -1); $('edDown').onclick = () => nudge(0, 1);
+// Figuras musicales: cuánto se mantiene apretada la ficha, en pulsos (la negra es 1 pulso)
+const FIGS = { 0: 'toque', 0.25: 'semicorchea', 0.5: 'corchea', 1: 'negra', 1.5: 'negra con punto', 2: 'blanca', 3: 'blanca con punto', 4: 'redonda' };
+for (const b of document.querySelectorAll('#edFigs button')) {
+  b.onclick = () => {
+    if (!E.sel.size) return toast('Primero toca una ficha para elegirla');
+    const before = snapshot(); for (const n of E.sel) n.d = +b.dataset.d;
+    if (before !== snapshot()) commit(before);
+  };
+}
 function zoom(f) { const w = cv.clientWidth / 2, b = bOf(w); E.ppb = Math.max(20, Math.min(400, E.ppb * f)); E.view = Math.max(-1, b - w / E.ppb); E.dirty = true; }
 function setMulti(on) { E.multi = on; $('edMulti').classList.toggle('on', on); if (!on) { E.sel.clear(); E.dirty = true; } }
 $('edDel').onclick = delSel; $('edUndo').onclick = undo; $('edRedo').onclick = redo;
@@ -411,7 +421,11 @@ function setCut(cut) {
   E.cut = cut; E.dirty = true;
   $('edCutInfo').textContent = cut ? `Se juega de ${fmt(cut.a)} a ${fmt(cut.b)} (dura ${fmt(cut.b - cut.a)})` : 'Se juega completa';
   $('edCutAll').disabled = !cut;
+  const dur = E.buf?.duration || 1;
+  for (const [id, v] of [['edRangeA', cut?.a || 0], ['edRangeB', cut?.b ?? dur]]) { $(id).max = dur; $(id).value = v; }
+  cutLabels();
 }
+const cutLabels = () => { $('edTA').textContent = fmt(+$('edRangeA').value); $('edTB').textContent = fmt(+$('edRangeB').value); };
 async function saveCut(cut, ok) {
   if (E.song) {
     const { error } = await sb.from('songs').update({ cut }).eq('id', E.song.id);
@@ -420,13 +434,26 @@ async function saveCut(cut, ok) {
   }
   setCut(cut); toast(ok);
 }
-function cutHere(side) {
+// Momento que se está viendo: la línea verde, o el centro de la pantalla si corriste la línea de tiempo
+// (antes siempre usaba la línea verde, aunque no se viera, y por eso el final no se podía elegir)
+function seenTime() {
+  const x = xOf(T().toBeat(playTime())), w = cv.clientWidth;
+  return x >= 0 && x <= w ? playTime() : T().toSec(bOf(w / 2));
+}
+function cutHere(side, t = seenTime()) {
   if (!E.buf) return toast('Carga un audio primero');
   // al pulso más cercano, para que el corte caiga con el ritmo
-  const at = Math.max(0, Math.min(E.buf.duration, T().toSec(Math.round(T().toBeat(playTime())))));
+  const at = Math.max(0, Math.min(E.buf.duration, T().toSec(Math.round(T().toBeat(t)))));
   const cut = { a: 0, b: E.buf.duration, ...E.cut, [side]: Math.round(at * 1000) / 1000 };
-  if (cut.b - cut.a < 10) return toast('Tiene que quedar de al menos 10 segundos: muévete a otra parte y prueba de nuevo');
+  if (cut.b - cut.a < 10) {
+    setCut(E.cut); // las barras vuelven a donde estaban
+    return toast(side === 'a' ? `El inicio tiene que ir al menos 10 segundos antes del final (${fmt(cut.b)})` : `El final tiene que ir al menos 10 segundos después del inicio (${fmt(cut.a)})`, 4500);
+  }
   stop(); saveCut(cut, `Listo, ahora dura ${fmt(cut.b - cut.a)}`);
+}
+for (const [id, side] of [['edRangeA', 'a'], ['edRangeB', 'b']]) {
+  $(id).oninput = () => { stop(); cutLabels(); seek(+$(id).value); };
+  $(id).onchange = () => cutHere(side, +$(id).value);
 }
 $('edCutA').onclick = () => cutHere('a');
 $('edCutB').onclick = () => cutHere('b');
@@ -525,7 +552,8 @@ function draw() {
   const hx = xOf(tf.toBeat(playTime()));
   c2.fillStyle = COL.grn; c2.fillRect(hx, 0, 2, RULER + ROWH * LANES);
   c2.fillStyle = 'rgba(255,255,255,.6)'; c2.font = '12px Rubik, sans-serif';
-  c2.fillText(`${playTime().toFixed(2)} s · pulso ${tf.toBeat(playTime()).toFixed(2)}`, 6, H - 14);
+  const one = E.sel.size === 1 ? [...E.sel][0] : null;
+  c2.fillText(`${playTime().toFixed(2)} s · pulso ${tf.toBeat(playTime()).toFixed(2)}` + (one ? ` · elegida: ${FIGS[one.d] || one.d + ' pulsos'}` : ''), 6, H - 14);
 }
 
 // ---------- acciones ----------

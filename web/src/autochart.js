@@ -193,12 +193,12 @@ export async function analyze(chans, sr, onProg){
 }
 
 // perBeat = fichas por pulso que se buscan; minGap = segundos mínimos entre fichas;
-// dbl = qué tan fuerte tiene que ser un golpe para salir doble; hold = pulsos mínimos de un sonido largo;
+// dbl = qué tan fuerte tiene que ser un golpe para salir doble;
 // inHold = segundos entre fichas mientras se mantiene una larga (Infinity = ninguna)
 const DIFF = [
-  { perBeat: 0.95, minGap: 0.30, dbl: 2, hold: 1.5, inHold: Infinity },
-  { perBeat: 1.8, minGap: 0.19, dbl: 0.97, hold: 1, inHold: 0.4 },
-  { perBeat: 2.7, minGap: 0.125, dbl: 0.92, hold: 1, inHold: 0.25 },
+  { perBeat: 0.95, minGap: 0.30, dbl: 2, inHold: Infinity },
+  { perBeat: 1.8, minGap: 0.19, dbl: 0.97, inHold: 0.45 },
+  { perBeat: 2.7, minGap: 0.125, dbl: 0.92, inHold: 0.35 },
 ];
 // Antes se elegía por percentil de cada posición (negra, corchea, semicorchea), sin mirar el patrón:
 //   { beat: 0.30, e8: 0.90, e16: 2,    minGap: 0.30,  dbl: 2 },
@@ -259,13 +259,19 @@ function groupBars(grid) {
   return out;
 }
 
+// Figuras que salen como ficha larga, en pulsos: negra, negra con punto, blanca, blanca con punto y redonda.
+// Las corcheas y semicorcheas son un toque.
+const FIGURES = [4, 3, 2, 1.5, 1];
+// La figura más larga que cabe en lo que dura el sonido (se perdona que lo suelten un poco antes)
+const figure = (beats) => FIGURES.find((d) => beats >= d - 0.18) || 0;
+
 // Sonidos largos → fichas largas, una a la vez
-function findHolds(grid, an, D) {
-  const byLen = grid.map((g) => ({ g, d: Math.min(4, Math.floor(g.sus / an.beatPeriod * 2 + 0.3) / 2) }))
-    .filter((x) => x.d >= D.hold && x.g.sus >= 0.45 && x.g.s > 0.15)
+function findHolds(grid, an) {
+  const byLen = grid.map((g) => ({ g, d: figure(g.sus / an.beatPeriod) }))
+    .filter((x) => x.d && x.g.sus >= 0.35 && x.g.s > 0.15)
     .sort((x, y) => y.d * (0.5 + y.g.s) - x.d * (0.5 + x.g.s) || x.g.i - y.g.i);
   const out = [];
-  for (const x of byLen) if (out.every((o) => x.g.b >= o.g.b + o.d + 0.5 || x.g.b + x.d + 0.5 <= o.g.b)) out.push(x);
+  for (const x of byLen) if (out.every((o) => x.g.b >= o.g.b + o.d || x.g.b + x.d <= o.g.b)) out.push(x);
   return new Map(out.map((x) => [x.g.b, x.d]));
 }
 
@@ -281,7 +287,7 @@ function wishLanes(bar) {
 }
 
 export function buildChart(an, diff, kind = 'solo') {
-  const D = DIFF[diff], grid = groupBars(scoreGrid(an.grid)), holds = findHolds(grid, an, D);
+  const D = DIFF[diff], grid = groupBars(scoreGrid(an.grid)), holds = findHolds(grid, an);
   const beatS = grid.filter((g) => g.kind === 0).map((g) => g.s).sort((x, y) => x - y);
   const floor = 0.25 * (beatS[beatS.length >> 1] || 0), dblThr = pct(beatS, D.dbl);
   const picked = new Array(grid.length).fill(false);
@@ -308,13 +314,14 @@ export function buildChart(an, diff, kind = 'solo') {
   });
   // Mientras se mantiene una larga, el ritmo sigue con la otra mano pero más espaciado
   const out = [];
-  let hold = null, lastT = -9;
+  let hold = null, lastT = -9, freeB = -9; // freeB = desde qué pulso están las dos manos libres
   grid.forEach((g, i) => {
     if (!picked[i]) return;
     if (hold && g.b >= hold.b + hold.d) hold = null;
     if (hold && (g.t - lastT < D.inHold || g.b > hold.b + hold.d - 0.25)) return;
     const d = holds.get(g.b) || 0;
-    out.push({ ...g, d, during: hold }); lastT = g.t;
+    out.push({ ...g, d, during: hold, free: g.b >= freeB }); lastT = g.t;
+    if (d) freeB = g.b + d + 0.5;
     if (d) hold = { b: g.b, d, g: out[out.length - 1] };
   });
   // Antes el carril salía de un sorteo (rng con an.seed), cuidando solo no repetir carril
@@ -332,7 +339,7 @@ export function buildChart(an, diff, kind = 'solo') {
     const note = { b: g.b, l: lane, d: g.d, s: g.s };
     notes.push(note);
     const nx = out[i + 1];
-    if (g.kind === 0 && !g.d && !g.during && g.s >= dblThr && g.t - prevT >= 0.25 && (!nx || nx.t - g.t >= 0.25)) {
+    if (g.kind === 0 && !g.d && g.free && g.s >= dblThr && g.t - prevT >= 0.25 && (!nx || nx.t - g.t >= 0.25)) {
       // el compañero del acorde, en la otra mano
       const o3 = [0, 1, 2, 3].filter((l) => l !== lane && l !== prev);
       notes.push({ b: g.b, l: o3.reduce((m, l) => (Math.abs(l - lane) > Math.abs(m - lane) ? l : m)), d: 0, s: g.s, dbl: true });

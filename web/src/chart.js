@@ -45,15 +45,31 @@ export function tempoFns(tempo) {
   return { toSec: (b) => off + b * spb, toBeat: (s) => (s - off) / spb };
 }
 
+// Regla de Diego: nunca se necesitan más de 2 dedos. Una ficha larga ocupa un dedo hasta que termina
+// (más un pelo para soltarla). Recibe fichas en segundos ya ordenadas y devuelve las que no caben.
+export function extraFingers(play) {
+  const extra = new Set();
+  let busy = [];
+  for (const n of play) {
+    busy = busy.filter((end) => end > n.t);
+    if (busy.length >= 2) extra.add(n);
+    else busy.push(n.t + (n.dur > 0 ? n.dur + 0.1 : 0.04));
+  }
+  return extra;
+}
+
 // Ficha → lista para jugar en segundos, ordenada. shift = segundos a sumar (para loops).
 export function toPlayNotes(chart, shift = 0) {
   const { toSec } = tempoFns(chart.tempo);
-  return chart.notes
+  // return chart.notes.map(...).sort(...)  (antes, sin el límite de 2 dedos)
+  const play = chart.notes
     .map((n) => {
       const t = toSec(n.b);
       return { t: t + shift, lane: n.l, dur: n.d > 0 ? toSec(n.b + n.d) - t : 0 };
     })
     .sort((a, b) => a.t - b.t || a.lane - b.lane);
+  const extra = extraFingers(play);
+  return play.filter((n) => !extra.has(n));
 }
 
 // Segundos entre una fila de fichas y la siguiente (las fichas miden justo eso, para que queden pegadas).
@@ -112,6 +128,11 @@ export function validate(chart) {
     if (perBeat.get(k) > 2) errs.push(`Más de 2 fichas juntas en pulso ${n.b}`);
     if (n.b < busyUntil[n.l] - 1e-6) errs.push(`Fichas encimadas en carril ${n.l + 1}, pulso ${n.b}`);
     busyUntil[n.l] = n.b + Math.max(n.d, 0.001);
+  }
+  if (!errs.length) {
+    const { toSec } = tempoFns(chart.tempo);
+    const play = notes.map((n) => ({ b: n.b, t: toSec(n.b), dur: n.d > 0 ? toSec(n.b + n.d) - toSec(n.b) : 0 }));
+    for (const n of extraFingers(play)) errs.push(`Se necesitan 3 dedos en pulso ${n.b}`);
   }
   return [...new Set(errs)];
 }

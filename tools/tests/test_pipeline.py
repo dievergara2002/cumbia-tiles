@@ -90,3 +90,9 @@ def test_pulsos_y_percusion_en_audio_sintetico(tmp_path):
                  notes=cp.reduce_to_chart(ev, beats, cp.DIFFS[1]))
     check(chart["notes"], cp.DIFFS[1])
     json.dumps(chart)
+
+
+def test_nunca_mas_de_dos_dedos():
+    n = lambda b, l, d=0.0: dict(b=float(b), l=l, d=float(d))
+    out = cp.two_fingers([n(0, 0, 4), n(2, 2), n(2, 3), n(4, 1), n(4, 2), n(6, 1), n(6, 2)])
+    assert [(x["b"], x["l"]) for x in out] == [(0, 0), (2, 2), (4, 1), (6, 1), (6, 2)]

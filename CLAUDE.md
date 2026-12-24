@@ -20,7 +20,8 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Servidor | GitHub Pages (app y versiones) + Supabase plan gratis (login, datos, audio, Realtime). |
 | Login | Google + código de 6 dígitos por correo, solo correos de la tabla `members`. |
 | Fichas | Automáticas en el PC (Demucs separa instrumentos, Basic Pitch transcribe, librosa saca pulsos) y corregidas en un editor de línea de tiempo dentro de la app (desde v1.2.0 también con los dedos en el celular; si un tema no tiene fichas, el editor parte con las automáticas). |
-| Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. |
+| Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. Nunca más de 2 dedos a la vez, siempre (pedido de Diego): con una larga apretada cabe solo una ficha más (`extraFingers` en `chart.js` lo asegura al jugar y `two_fingers` en el programa del PC). |
+| Duración de las fichas | Por figura musical: semicorchea y corchea = toque; negra = 1 pulso apretada, blanca = 2, redonda = 4. |
 | Reglas | Hay que tocar siempre la ficha más baja primero; tocar en vacío, fuera de orden o dejar pasar una ficha es error. |
 | Tamaño y velocidad | Medidos en un video de Piano Tiles de Diego (v1.1.0): fichas de 1/4 de pantalla y pegadas; la velocidad sale del ritmo del tema, con mínimo y máximo por dificultad (`TILE_H` y `SPEED` en `config.js`). |
 | Versus online | Supervivencia: el tema se repite (vuelta 1 Tranqui, 2 Movida, 3+ Ultra villera), cada 15 s sube 8 % la velocidad hasta 2,2×, pierde el primero en llegar a 10 errores. |

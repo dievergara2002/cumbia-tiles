@@ -277,7 +277,20 @@ def reduce_to_chart(events: list[dict], beats: list[float], cfg: dict) -> list[d
             busy[lane] = c["b"] + max(d, 0.001)
         if lanes:
             prev_lane, prev_b, prev_p = lanes[-1], c["b"], evs[-1]["p"]
-    return notes
+    # return notes  (antes, sin límite de dedos)
+    return two_fingers(notes)
+
+
+def two_fingers(notes: list[dict]) -> list[dict]:
+    """Nunca más de 2 dedos a la vez: una ficha larga ocupa un dedo hasta que termina."""
+    out, busy = [], []
+    for n in sorted(notes, key=lambda n: (n["b"], n["l"])):
+        busy = [end for end in busy if end >= n["b"] - 1e-6]
+        if len(busy) >= 2:
+            continue
+        busy.append(n["b"] + n["d"] if n["d"] > 0 else n["b"])
+        out.append(n)
+    return out
 
 
 def solo_events(by_kind: dict[str, list[dict]], beats: list[float]) -> list[dict]:

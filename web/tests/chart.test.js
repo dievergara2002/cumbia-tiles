@@ -104,3 +104,13 @@ test('fichas automáticas: siguen el patrón de cumbia y sostienen los sonidos l
     for (const b of largas) assert.ok(c.notes.some((n) => n.b + corrido === b && n.d >= 2 && n.d <= 3), `larga en ${b}, dificultad ${d}`);
   }
 });
+
+test('nunca más de 2 dedos: con una larga apretada cabe solo una ficha más', () => {
+  const tempo = { bpm: 60, offset: 0 }, c = (notes) => ({ format: 1, tempo, notes });
+  const malo = c([{ b: 0, l: 0, d: 4 }, { b: 2, l: 2, d: 0 }, { b: 2, l: 3, d: 0 }, { b: 4, l: 1, d: 0 }, { b: 4, l: 2, d: 0 }, { b: 6, l: 1, d: 0 }, { b: 6, l: 2, d: 0 }]);
+  assert.deepEqual(toPlayNotes(malo).map((n) => [n.t, n.lane]), [[0, 0], [2, 2], [4, 1], [6, 1], [6, 2]]);
+  assert.equal(validate(malo).filter((e) => e.includes('3 dedos')).length, 2);
+  const bueno = c([{ b: 0, l: 0, d: 4 }, { b: 2, l: 2, d: 0 }, { b: 3, l: 3, d: 0 }]);
+  assert.equal(toPlayNotes(bueno).length, 3);
+  assert.deepEqual(validate(bueno), []);
+});
