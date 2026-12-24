@@ -4,7 +4,7 @@
 // =====================================================================
 import './styles.css';
 import { APP_VERSION, DIFFS, KINDS, INSTRUMENTS } from './config.js';
-import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking } from './supa.js';
+import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, MIN_PASS, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking } from './supa.js';
 import { $, esc, fmt, show, busy, unbusy, toast, settings, saveSettings } from './ui.js';
 import { loadBuffer, decode, ctx } from './audio.js';
 import { analyzeBuffer, buildChart } from './autochart.js';
@@ -34,7 +34,7 @@ $('gLogin').onclick = () => loginGoogle();
 async function enterName(create) {
   const name = $('lName').value.trim(), pass = $('lPass').value;
   if (name.length < 2) return toast('Escribe un nombre de al menos 2 letras');
-  if (pass.length < 6) return toast('La contraseña necesita al menos 6 caracteres');
+  if (pass.length < MIN_PASS) return toast(`La contraseña necesita al menos ${MIN_PASS} caracteres`);
   busy(create ? 'Creando tu cuenta…' : 'Entrando…', 0.4);
   try {
     if (create) await cuentas('crear', { name, password: pass });

@@ -43,4 +43,4 @@ Sin este paso el APK funciona igual, pero muestra una barra con la dirección ar
 
 - Envía `app-release-signed.apk` por Bluetooth o Quick Share.
 - Quien lo recibe: abre el archivo y acepta "Permitir instalar apps de esta fuente".
-- La primera vez entra con Google o con el código por correo.
+- La primera vez crea su cuenta con un nombre y una contraseña, y espera a que el administrador la acepte.

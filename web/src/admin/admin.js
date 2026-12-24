@@ -2,7 +2,7 @@
 // Panel de administrador (solo aparece si tu correo tiene rol admin).
 // Temas · Invitados · Versiones. El editor de fichas está en editor.js.
 // =====================================================================
-import { sb, cuentas, isNameEmail } from '../supa.js';
+import { sb, cuentas, isNameEmail, MIN_PASS } from '../supa.js';
 import { APP_VERSION, KINDS, DIFFS } from '../config.js';
 import { $, esc, fmt, show, busy, unbusy, toast } from '../ui.js';
 import { validate, songLen } from '../chart.js';
@@ -156,8 +156,9 @@ $('aAddMember').onclick = async () => {
 $('aMembers').onclick = async (e) => {
   const p = e.target.closest('[data-pass]');
   if (p) {
-    const password = (prompt('Contraseña nueva para este jugador (mínimo 6 caracteres). Después se la pasas tú.') || '').trim();
+    const password = (prompt(`Contraseña nueva para este jugador (mínimo ${MIN_PASS} caracteres). Después se la pasas tú.`) || '').trim();
     if (!password) return;
+    if (password.length < MIN_PASS) return toast(`Necesita al menos ${MIN_PASS} caracteres`);
     try { await cuentas('clave', { email: p.dataset.pass, password }); toast('Contraseña cambiada'); } catch (err) { toast(err.message, 4000); }
     return;
   }

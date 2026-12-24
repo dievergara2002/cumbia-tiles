@@ -24,6 +24,7 @@ const env = (vieja: string, nuevas: string) => {
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const db = createClient(URL_, env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS"), { auth: { persistSession: false, autoRefreshToken: false } });
 
+// Las contraseñas llegan con el prefijo "ct-" (fullPass en web/src/supa.js), por eso 6 aquí son 3 para el jugador.
 // Tiene que dar lo mismo que nameToEmail en web/src/supa.js
 const slug = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
