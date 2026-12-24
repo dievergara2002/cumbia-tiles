@@ -65,10 +65,10 @@ Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - Probar el login real y el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- El repositorio `dievergara2002/cumbia-tiles` ya existe. Falta publicar la primera versión (`v1.0.0`), activar GitHub Pages en la rama `gh-pages` y, si se quiere que cada versión se registre sola, el secreto `SUPABASE_SERVICE_ROLE_KEY`.
-- Armar el APK (`android/LEEME.md`).
+- `v1.0.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- El APK 1.0.0 está armado y firmado (`android/LEEME.md`). Falta probarlo en un celular y quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado
-- Nunca subas `web/.env`, la `service_role` key de Supabase ni la llave del APK (`*.keystore`).
+- Nunca subas `web/.env`, la `service_role` key de Supabase ni la llave del APK (`*.keystore`) ni su contraseña (`android/clave-apk.txt`).
 - La música no va al repositorio (es público). Solo vive en el bucket privado de Supabase.
 - El plan gratis de Supabase tiene 1 GB de archivos (unos 40 temas) y 5 GB de descarga al mes, y se pausa tras 7 días sin uso.
