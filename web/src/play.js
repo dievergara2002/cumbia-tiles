@@ -143,6 +143,7 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
   const game = new Game(cv(), {
     // look: LOOK[diff], minGap: MIN_GAP[diff]
     players, notes, look, lives: settings.lives, endT: once ? endT : Infinity,
+    endOnDeath: two, // en la batalla, cuando uno pierde se acaba para los dos
     beats, clock: () => mixer.songTime(),
     overlay: once ? null : (c, W, H, now) => {
       const p = game.players[0];
@@ -156,7 +157,7 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
       put(`¡VUELTA ${laps + 1}!`, W / 2, H * 0.4, Math.min(44, W * 0.11), COL.yel);
       put('MÁS RÁPIDO', W / 2, H * 0.4 + 38, 18, '#fff');
     },
-    onEvent: (e) => { if (e.type === 'miss') lostLife(); if (e.type === 'dead' && game.players.every((p) => !p.alive)) mixer.stop(0.6); },
+    onEvent: (e) => { if (e.type === 'miss') lostLife(); /* antes: && game.players.every((p) => !p.alive) */ if (e.type === 'dead') mixer.stop(0.6); },
     onEnd: async (g) => {
       mixer.stop(0.8);
       if (!laps || g.players.every((p) => !p.alive)) applaud(); // al salir desde la pausa con vueltas listas ya sonaron
@@ -170,7 +171,8 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
           <p class="note">${esc(song.title)} · ${DIFFS[diff]}</p>${statHTML(p)}${rank}`, [again, back]);
       } else {
         const [top, bot] = g.players;
-        const sc = (p) => p.score + (p.alive ? 1e-3 : 0);
+        // const sc = (p) => p.score + (p.alive ? 1e-3 : 0);  (antes ganaba el de más puntos aunque hubiera perdido)
+        const sc = (p) => p.score + (p.alive ? 1e9 : 0);
         const win = sc(top) === sc(bot) ? null : sc(top) > sc(bot) ? top : bot;
         const card = (p) => `<div class="${p === win ? 'win' : ''}"><strong style="color:${p.color}">${esc(p.name)}</strong>${starHTML(Game.stars(p))}<div class="score">${p.score}</div><p>${p.cnt.m} errores · combo ${p.maxCombo}</p></div>`;
         results(`<h2>${win ? '¡GANÓ ' + esc(win.name.toUpperCase()) + '!' : '¡EMPATE!'}</h2><div class="vs">${card(bot)}${card(top)}</div>`, [again, back]);
@@ -281,8 +283,9 @@ export async function playVersus({ room, song, charts: fulls, startAt, me, match
 // (para ti y para tu compañero) hasta que vuelvas a acertar.
 // Si el tema no tiene instrumentos separados (myInst = null), los dos tocan el tema completo
 // y gana el que hace más puntos.
+// Cuando uno se queda sin vidas se acaba para los dos y gana el otro.
 // =====================================================================
-export async function playDuo({ room, song, myInst, partnerInst, chart: full, chartId, diff, startAt, me, matchId, onExit }) {
+export async function playDuo({ room, song, myInst, partnerInst, chart: full, chartId, diff, lives, startAt, me, matchId, onExit }) {
   const foeId = room.other()?.id;
   const chart = cutChart(full, song.cut);
   const names = !myInst ? ['mix'] : ['teclado', 'percusion', 'bajo', 'guiro', 'resto'].filter((n) => song.stems?.[n] || song.local?.[n]);
@@ -291,7 +294,7 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
   for (const [n, b] of Object.entries(tracks)) mixer.add(n, b);
   const notes = toPlayNotes(chart);
   const endT = Math.max(lastEnd(notes) + 1, mixer.duration);
-  const mate = { nick: room.other()?.nick || 'Compañero', score: 0, on: true, done: false, gone: false };
+  const mate = { nick: room.other()?.nick || 'Compañero', score: 0, on: true, done: false, gone: false, deadAt: null };
   const bubbles = [];
   let myOn = true;
   const gate = (on) => { if (!myInst || on === myOn) return; myOn = on; mixer.set(myInst, on); room.send('gate', { inst: myInst, on }); };
@@ -299,9 +302,11 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
   const game = new Game(cv(), {
     players: [{ name: myInst ? `${me.nickname} · ${KINDS[myInst]}` : me.nickname, color: COL.cyan }],
     // look: LOOK[diff], minGap: MIN_GAP[diff]
-    notes, look: lookFor(notes, diff), lives: 1e9, showLives: false, endT,
+    notes, look: lookFor(notes, diff), lives, endT, // antes: lives: 1e9, showLives: false
     beats: beatsOf(chart, mixer.duration), clock: () => mixer.songTime(),
-    onEvent: (e) => { if (e.type === 'hit') gate(true); if (e.type === 'miss') gate(false); },
+    onEvent: (e) => { if (e.type === 'hit') gate(true); if (e.type === 'miss') { gate(false); lostLife(); }
+      if (e.type === 'dead') { mixer.stop(0.6); room.send('dead', { t: e.p.deadAt }); }
+    },
     overlay: (c, W, H, now) => {
       c.fillStyle = 'rgba(22,8,34,.75)'; c.fillRect(W - 170, 70, 160, 52);
       c.textAlign = 'right'; c.textBaseline = 'middle';
@@ -316,14 +321,18 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
       const p = g.players[0];
       room.send('state', { score: p.score, done: true });
       // antes: siempre 700 ms. Ahora espera los puntos finales del otro (hasta 3 s), para que el ganador sea el correcto
-      for (let i = 0; i < 30 && !mate.done && !mate.gone; i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 30 && !mate.done && !mate.gone && mate.deadAt === null; i++) await new Promise((r) => setTimeout(r, 100));
       room.handlers = {};
       if (chartId) await saveScore({ chart_id: chartId, mode: 'duo', score: p.score, max_combo: p.maxCombo, misses: p.cnt.m });
       const total = p.score + mate.score;
-      const won = mate.gone ? true : p.score === mate.score ? null : p.score > mate.score;
+      const fell = !p.alive || mate.deadAt !== null;
+      let won;
+      if (!p.alive && mate.deadAt !== null) won = p.deadAt === mate.deadAt ? null : p.deadAt > mate.deadAt; // cayeron casi juntos: gana el que aguantó más
+      else if (!p.alive) won = false;
+      else won = fell || mate.gone ? true : p.score === mate.score ? null : p.score > mate.score;
       saveDuel({ match_id: matchId, foe_id: foeId, song_id: song.id, mode: 'duo', difficulty: diff, score: p.score, foe_score: mate.score, won });
-      const title = myInst ? `¡${total} PUNTOS EN DÚO!` : won === null ? '¡EMPATE!' : won ? '¡GANASTE!' : `¡GANÓ ${esc(mate.nick.toUpperCase())}!`;
-      results(`<h2>${title}</h2><p class="note">${esc(song.title)} · ${DIFFS[diff]}</p>
+      const title = myInst && !fell ? `¡${total} PUNTOS EN DÚO!` : won === null ? '¡EMPATE!' : won ? '¡GANASTE!' : `¡GANÓ ${esc(mate.nick.toUpperCase())}!`;
+      results(`<h2>${title}</h2><p class="note">${esc(song.title)} · ${DIFFS[diff]}${fell && won !== null ? ` · ${won ? esc(mate.nick) + ' se quedó' : 'te quedaste'} sin vidas` : ''}</p>
         <div class="vs"><div class="${won ? 'win' : ''}"><strong style="color:${COL.cyan}">${esc(me.nickname)}</strong><p>${KINDS[myInst] || ''}</p><div class="score">${p.score}</div><p>${p.cnt.m} errores</p></div>
         <div class="${won === false ? 'win' : ''}"><strong style="color:${COL.yel}">${esc(mate.nick)}</strong><p>${KINDS[partnerInst] || ''}</p><div class="score">${mate.score}</div></div></div>`,
       [{ label: 'Volver a la sala', go: onExit }]);
@@ -333,6 +342,8 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
   room.on('state', (s) => { mate.score = s.score ?? mate.score; if (s.done) mate.done = true; });
   room.on('gate', (g) => { if (g.inst === partnerInst) { mate.on = g.on; mixer.set(partnerInst, g.on); } });
   room.on('react', (r) => bubbles.push({ txt: r.txt, at: game.now }));
+  // si me tocó perder a mí primero, solo se anota: la partida ya se está cerrando
+  room.on('dead', (d) => { mate.deadAt = d.t ?? 0; if (game.players[0].alive) game.finish(); });
   // room.on('bye', () => { mate.nick += ' (se fue)'; mixer.set(partnerInst, true); });
   const mateGone = () => { if (mate.gone || mate.done) return; mate.gone = true; mate.nick += ' (se fue)'; mixer.set(partnerInst, true); };
   room.on('bye', mateGone);

@@ -22,7 +22,8 @@ export class Game {
    *   players: [{ name, color, rot }], notes: [{t, lane, dur}],
    *   clock: () => segundos, look, lives, endT, beats,
    *   speedAt: (t) => multiplicador, onEvent: (e) => {}, onEnd: (game) => {},
-   *   overlay: (cx, W, H, now) => {}, showLives: true
+   *   overlay: (cx, W, H, now) => {}, showLives: true,
+   *   endOnDeath: false  // true = cuando un jugador se queda sin vidas se acaba para todos
    * }
    */
   constructor(cv, opts) {
@@ -32,6 +33,7 @@ export class Game {
     this.players = this.o.players.map((p) => this.#player(p));
     this.addNotes(this.o.notes);
     this.now = -9; this.on = false; this.paused = false; this.bi = 0; this.endAt = 0; this.raf = 0;
+    this.over = false; // alguien perdió y la partida quedó congelada (endOnDeath)
     this.W = 0; this.H = 0; this.DPR = 1;
     this.down = (e) => this.#pointerDown(e);
     this.up = (e) => this.#release(e.pointerId);
@@ -119,7 +121,7 @@ export class Game {
   }
 
   #tap(p, lane, ly, pid) {
-    if (!p.alive) return;
+    if (!p.alive || this.over) return;
     const now = this.now, early = this.#early(p), late = this.#late(p);
     let target = null, soon = false, low = null;
     for (let i = p.first; i < p.notes.length; i++) {
@@ -171,7 +173,7 @@ export class Game {
   }
 
   #release(pid) {
-    if (!this.on) return;
+    if (!this.on || this.over) return;
     for (const p of this.players) {
       const n = p.holds.get(pid);
       if (!n) continue;
@@ -196,7 +198,7 @@ export class Game {
   #update() {
     const now = this.now;
     for (const p of this.players) {
-      if (!p.alive) continue;
+      if (!p.alive || this.over) continue;
       for (const [pid, n] of p.holds) {
         if (now >= n.t + n.dur) { p.holds.delete(pid); this.#endHold(p, n, 1); }
         else this.#payHold(p, n, Math.max(0, (now - n.t) / n.dur));
@@ -215,8 +217,11 @@ export class Game {
     }
     while (this.bi < this.o.beats.length - 1 && this.o.beats[this.bi + 1] <= now) this.bi++;
     const alive = this.players.filter((p) => p.alive);
+    // se revisa después de todos los jugadores: si caen los dos en el mismo instante, ninguno sale favorecido
+    if (this.o.endOnDeath && alive.length < this.players.length) this.over = true;
     if (!this.endAt) {
-      if (!alive.length) this.endAt = now + 1.3;
+      // antes: if (!alive.length) ...  (el otro seguía jugando)
+      if (!alive.length || this.over) this.endAt = now + 1.3;
       else if (now >= this.o.endT) this.endAt = now;
     } else if (now >= this.endAt) this.finish();
   }
@@ -331,7 +336,7 @@ export class Game {
     if (!p.alive) {
       c.fillStyle = 'rgba(22,8,34,.62)'; c.fillRect(0, 0, w, h);
       this.#text(this.players.length > 1 ? 'ELIMINADO' : '¡TE CAÍSTE!', w / 2, h * 0.45, big, COL.red);
-    }
+    } else if (this.over) this.#text('¡GANASTE!', w / 2, h * 0.45, big, COL.yel);
   }
 
   #draw() {

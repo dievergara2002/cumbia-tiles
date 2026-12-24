@@ -205,7 +205,7 @@ $('recSongs').onclick = (e) => {
   $('recList').innerHTML = rows.map((d) => {
     const when = new Date(d.at).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const p = d.players.map((x, i) => `<div class="${i === d.win ? 'win' : ''}"><span>${esc(x.nick)}</span><b>${x.score}</b></div>`).join('');
-    return `<li><strong>${d.win === null ? 'Empate' : 'Ganó ' + esc(d.players[d.win].nick)}</strong>${p}<small>${d.mode === 'duo' ? 'Dúo · ' + DIFFS[d.diff] : 'Versus, gana el que aguanta más'} · ${when}</small></li>`;
+    return `<li><strong>${d.win === null ? 'Empate' : 'Ganó ' + esc(d.players[d.win].nick)}</strong>${p}<small>${d.mode === 'duo' ? 'Dúo · ' + DIFFS[d.diff] + (d.win !== null && d.players[d.win].score < d.players[1 - d.win].score ? ' · el otro se quedó sin vidas' : '') : 'Versus, gana el que aguanta más'} · ${when}</small></li>`;
   }).join('') || '<li class="note">Nadie ha jugado este tema de a dos todavía.</li>';
   show('recordsSong');
 };
@@ -275,7 +275,7 @@ async function openRoom(code, host, mode) {
   const room = new Room(code, { id: S.me.user.id, nick: S.me.nickname }, host);
   try { busy('Entrando a la sala…', 0.5); await room.join(); unbusy(); } catch (e) { unbusy(); return toast(e.message); }
   S.room = room; setBusy(true);
-  S.lobby = { mode, songId: host ? S.sel : null, diff: settings.diff, preparing: false, prepared: null };
+  S.lobby = { mode, songId: host ? S.sel : null, diff: settings.diff, lives: settings.lives, preparing: false, prepared: null };
   $('roomCode').textContent = code;
   if (!host) room.syncClock().catch(() => toast('Conexión inestable: puede haber desfase'));
   lobbyHandlers();
@@ -284,7 +284,7 @@ async function openRoom(code, host, mode) {
   show('lobby');
 }
 
-function sendSetup() { const L = S.lobby; S.room.send('setup', { mode: L.mode, songId: L.songId, diff: L.diff }); }
+function sendSetup() { const L = S.lobby; S.room.send('setup', { mode: L.mode, songId: L.songId, diff: L.diff, lives: L.lives }); }
 
 function lobbyHandlers() {
   const room = S.room;
@@ -312,7 +312,7 @@ function renderLobby() {
   const peers = room.peers(), other = room.other();
   const song = S.songs.find((s) => s.id === L.songId);
   const inst = L.mode === 'duo' && hasInst(song);
-  $('lobbyMode').textContent = L.mode === 'duo' ? (inst ? 'Dúo cooperativo' : 'Dúo: gana el que haga más puntos') : L.mode === 'versus' ? 'Versus de supervivencia' : 'Esperando al anfitrión…';
+  $('lobbyMode').textContent = L.mode === 'duo' ? (inst ? 'Dúo cooperativo' : 'Dúo: gana el que haga más puntos') + ` · ${L.lives > 1 ? L.lives + ' vidas' : '1 vida'}` : L.mode === 'versus' ? 'Versus de supervivencia' : 'Esperando al anfitrión…';
   $('lobbyPeers').innerHTML = peers.map((p) => `<li><strong>${esc(p.nick)}</strong>${p.host ? ' · anfitrión' : ''}${inst && p.inst ? ' · ' + KINDS[p.inst] : ''}<span class="${p.ready ? 'ok' : ''}">${p.ready ? 'listo' : 'preparando'}</span></li>`).join('');
   $('lobbySong').innerHTML = room.isHost
     ? `<select id="lobbySel">${S.songs.map((s) => `<option value="${s.id}"${s.id === L.songId ? ' selected' : ''}>${esc(s.title)}</option>`).join('')}</select>`
@@ -384,7 +384,7 @@ async function launch(at, matchId) {
   await document.fonts?.load('40px Bungee').catch(() => {});
   const back = async () => { await room.setMeta({ ready: false }); L.prepared = null; lobbyHandlers(); renderLobby(); show('lobby'); };
   if (L.mode === 'versus') await playVersus({ room, song, charts: L.prepared.charts, startAt: at, me: S.me, matchId, onExit: back });
-  else await playDuo({ room, song, myInst: hasInst(song) ? room.meta.inst : null, partnerInst: hasInst(song) ? room.other()?.inst : null, chart: L.prepared.chart, chartId: L.prepared.chartId, diff: L.diff, startAt: at, me: S.me, matchId, onExit: back });
+  else await playDuo({ room, song, myInst: hasInst(song) ? room.meta.inst : null, partnerInst: hasInst(song) ? room.other()?.inst : null, chart: L.prepared.chart, chartId: L.prepared.chartId, diff: L.diff, lives: L.lives, startAt: at, me: S.me, matchId, onExit: back });
 }
 
 // $('leaveRoom').onclick = async () => { await S.room?.leave(); S.room = null; show('online'); };

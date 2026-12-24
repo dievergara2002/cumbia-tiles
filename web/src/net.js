@@ -2,13 +2,13 @@
 // Salas online con Supabase Realtime (canales privados: solo invitados).
 //
 // Mensajes (broadcast):
-//   setup  {mode, songId, diff}           anfitrión → invitado
+//   setup  {mode, songId, diff, lives}    anfitrión → invitado
 //   ping   {from, t0} / pong {to, t0, th} sincronizar relojes
 //   start  {at, match}                    hora de partida en el reloj del anfitrión (ms) e id para los registros
 //   state  {score, errors, combo, alive}  4 veces por segundo
 //   gate   {inst, on}                     dúo: mi instrumento suena o no
 //   react  {txt}                          reacciones
-//   dead   {}                             versus: me eliminaron
+//   dead   {t}                            versus y dúo: perdí (t = segundo del tema, solo dúo)
 //   bye    {}                             me fui
 // Presencia: {nick, inst, ready, host}
 // =====================================================================

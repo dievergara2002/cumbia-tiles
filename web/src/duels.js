@@ -7,7 +7,9 @@ export function mergeDuels(rows) {
     const one = (r) => ({ id: r.user_id, nick: r.player?.nickname || '¿?', score: r.score });
     const players = [one(a), b ? one(b) : { id: a.foe_id, nick: a.foe?.nickname || '¿?', score: a.foe_score }];
     let win; // posición del ganador en players; null = empate
-    if (b && a.mode === 'duo') win = a.score === b.score ? null : a.score > b.score ? 0 : 1; // con los puntos finales de cada uno
+    const agree = b && (a.won === null ? b.won === null : b.won === !a.won);
+    // dúo: si no coinciden es porque uno vio puntos atrasados del otro; mandan los puntos finales de cada uno
+    if (b && a.mode === 'duo' && !agree) win = a.score === b.score ? null : a.score > b.score ? 0 : 1;
     else if (b) win = a.won === b.won ? null : a.won ? 0 : 1; // versus: gana el que aguanta, no el que junta más puntos
     else win = a.won === null ? null : a.won ? 0 : 1;
     return { songId: a.song_id, mode: a.mode, diff: a.difficulty, at: a.created_at, players, win };

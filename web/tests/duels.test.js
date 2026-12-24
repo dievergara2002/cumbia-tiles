@@ -24,3 +24,6 @@ test('lo más nuevo primero', () => {
   const r = mergeDuels([row({}), row({ match_id: 'n', created_at: '2026-12-25T10:00:00Z' })]);
   assert.equal(r[0].at, '2026-12-25T10:00:00Z');
 });
+test('dúo: si uno se quedó sin vidas gana el otro, aunque tenga menos puntos', () => {
+  assert.equal(mergeDuels([row({ score: 300, won: false }), other({ score: 80, won: true })])[0].win, 1);
+});

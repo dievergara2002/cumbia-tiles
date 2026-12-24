@@ -25,7 +25,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Reglas | Hay que tocar siempre la ficha más baja primero; tocar en vacío, fuera de orden o dejar pasar una ficha es error. |
 | Tamaño y velocidad | Medidos en un video de Piano Tiles de Diego (v1.1.0): fichas de 1/4 de pantalla y pegadas; la velocidad sale del ritmo del tema, con mínimo y máximo por dificultad (`TILE_H` y `SPEED` en `config.js`). |
 | Versus online | Supervivencia: el tema se repite (vuelta 1 Tranqui, 2 Movida, 3+ Ultra villera), cada 15 s sube 8 % la velocidad hasta 2,2×, pierde el primero en llegar a 10 errores. |
-| Dúo online | Cooperativo. Cada uno elige un instrumento distinto (teclado, percusión, bajo, güiro). Si fallas, tu instrumento se apaga en los dos celulares hasta que aciertes. Si el tema no tiene instrumentos separados (hoy, ninguno), los dos tocan el tema completo y gana el que haga más puntos (v1.9.0). |
+| Dúo online | Cooperativo. Cada uno elige un instrumento distinto (teclado, percusión, bajo, güiro). Si fallas, tu instrumento se apaga en los dos celulares hasta que aciertes. Si el tema no tiene instrumentos separados (hoy, ninguno), los dos tocan el tema completo y gana el que haga más puntos (v1.9.0). Desde v1.9.1 el dúo tiene las vidas que eligió el anfitrión en el inicio y, cuando uno se queda sin vidas, se acaba altiro para los dos y gana el otro, aunque tenga menos puntos. Igual en la batalla en un celu (`endOnDeath` en `engine.js`). |
 | Registros | Inicio > Registros de dúos: lista de canciones y, al tocar una, sus partidas de dúo y versus con ganador y puntos. Tabla `duels`: cada jugador guarda su fila y `web/src/duels.js` las junta. |
 | Quién está online | En Online sale quién tiene el juego abierto, con «Invitar a un dúo» (`web/src/online.js`, canal `en-linea`). Al que está jugando no se le interrumpe. |
 | Versiones | Cada tag `vX.Y.Z` se publica en `v/<versión>/` sin borrar las anteriores; Diego activa cuál usan todos desde el panel y puede volver atrás. |
@@ -76,7 +76,7 @@ Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - El login con Google ya funciona. Falta probar el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- `v1.9.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- `v1.9.1` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
 - El APK 1.1.0 (ícono nuevo) está armado y firmado (`android/LEEME.md`). Diego lo probó en su celular y corre bien. Falta quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado
