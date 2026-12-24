@@ -7,3 +7,4 @@ __pycache__/
 android/*.keystore
 android/app-*.apk
 android/app-*.aab
+android/clave-*.txt

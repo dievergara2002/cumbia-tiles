@@ -4,7 +4,13 @@ El APK es una "Trusted Web Activity": abre la app web dentro de Chrome, a pantal
 Como carga el cargador de versiones, **nunca hay que volver a instalar el APK**: cuando
 activas una versión nueva en el panel, el APK la abre sola.
 
-## Armarlo (una vez) en Windows
+## Armarlo solo con GitHub (lo que se usa hoy)
+
+- El workflow `Armar APK` compila el APK sin firmar y lo deja en la rama `apk-sin-firmar`.
+- Se firma con `android/cumbia-tiles.keystore` y la contraseña de `android/clave-apk.txt`, que están solo en el PC de Diego.
+  **Guarda una copia de los dos**: sin ellos no se puede actualizar el APK ya instalado.
+
+## Armarlo a mano en Windows (alternativa)
 
 1. Instala Node.js LTS (https://nodejs.org) si no lo tienes.
 2. En una terminal:

@@ -21,7 +21,7 @@
   "splashScreenFadeOutDuration": 300,
   "signingKey": { "path": "./cumbia-tiles.keystore", "alias": "cumbia-tiles" },
   "appVersionCode": 1,
-  "appVersionName": "1.0.0",
+  "appVersion": "1.0.0",
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "fallbackType": "customtabs",
