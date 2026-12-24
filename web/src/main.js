@@ -105,8 +105,10 @@ export async function chartFor(song, kind, d) {
 }
 
 const selSong = () => S.songs.find((s) => s.id === S.sel);
+const NO_SONGS = 'Todavía no hay canciones para jugar. El administrador las sube en Administrar > Temas.';
 async function startLocal(two) {
-  const song = selSong(); if (!song) return;
+  // const song = selSong(); if (!song) return;
+  const song = selSong(); if (!song) return toast(NO_SONGS, 4000);
   ctx();
   try {
     const { chart, chartId } = await chartFor(song, 'solo', settings.diff);
@@ -117,7 +119,7 @@ async function startLocal(two) {
 $('playSolo').onclick = () => startLocal(false);
 $('playTwo').onclick = () => startLocal(true);
 $('rankBtn').onclick = async () => {
-  const song = selSong(); if (!song) return;
+  const song = selSong(); if (!song) return toast(NO_SONGS, 4000);
   const c = song.charts?.find((x) => x.kind === 'solo' && x.difficulty === settings.diff);
   $('rankT').textContent = `${song.title} · ${DIFFS[settings.diff]}`;
   if (!c) { $('rankList').innerHTML = '<p class="note">Esta dificultad todavía no tiene fichas oficiales, así que no hay ranking.</p>'; show('rank'); return; }

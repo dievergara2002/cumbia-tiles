@@ -9,7 +9,8 @@
 //  - Tocar en vacío, tocar fuera de orden o dejar pasar una ficha = error.
 //  - Las fichas largas se mantienen apretadas hasta el final.
 // =====================================================================
-import { COL, LANES } from './config.js';
+import { COL, LANES, TILE_H, HIT_Y } from './config.js';
+import { rowGap } from './chart.js';
 
 const FONT = 'Bungee, Impact, sans-serif';
 const CHORD = 0.04; // fichas a menos de 40 ms se consideran del mismo acorde
@@ -18,14 +19,14 @@ export class Game {
   /**
    * opts: {
    *   players: [{ name, color, rot }], notes: [{t, lane, dur}],
-   *   clock: () => segundos, look, minGap, lives, endT, beats,
+   *   clock: () => segundos, look, lives, endT, beats,
    *   speedAt: (t) => multiplicador, onEvent: (e) => {}, onEnd: (game) => {},
    *   overlay: (cx, W, H, now) => {}, showLives: true
    * }
    */
   constructor(cv, opts) {
     this.cv = cv; this.cx = cv.getContext('2d');
-    this.o = Object.assign({ look: 1.4, minGap: 0.19, lives: 3, endT: Infinity, beats: [],
+    this.o = Object.assign({ look: 1.0, lives: 3, endT: Infinity, beats: [],
       speedAt: () => 1, onEvent: () => {}, onEnd: () => {}, overlay: null }, opts);
     this.players = this.o.players.map((p) => this.#player(p));
     this.addNotes(this.o.notes);
@@ -46,8 +47,16 @@ export class Game {
 
   // Agrega fichas (por ejemplo, la siguiente vuelta del versus). Deben venir después de las actuales.
   addNotes(list) {
+    // gap = segundos que "mide" cada ficha: la fila completa, o menos si viene otra pronto en el mismo carril
+    const row = rowGap(list), next = new Array(LANES).fill(Infinity), gaps = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const n = list[i];
+      gaps[i] = Math.max(0.05, Math.min(row, next[n.lane] - n.t - (n.dur || 0)));
+      next[n.lane] = n.t;
+    }
     for (const p of this.players) {
-      for (const n of list) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0 });
+      // for (const n of list) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0 });
+      for (const [i, n] of list.entries()) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0, gap: gaps[i] });
     }
   }
 
@@ -84,7 +93,10 @@ export class Game {
 
   // ---------- reglas ----------
   #speed(p) { return p.r.base * this.o.speedAt(this.now); }
-  #late(p) { return (p.r.h - p.r.hitY) / this.#speed(p) + 0.06; }
+  // Se puede tocar hasta que media ficha salió por abajo. Antes: (p.r.h - p.r.hitY) / velocidad + 0.06
+  #late(p) { return (p.r.h - p.r.hitY + p.r.tileH / 2) / this.#speed(p); }
+  // Alto de una ficha: hasta 1/4 de pantalla; si el tema va más rápido, justo lo que cabe entre fila y fila
+  #tileH(p, n, sp) { return Math.max(22, Math.min(p.r.tileH, sp * n.gap)); }
   #early(p) { return Math.min(0.5, (p.r.hitY / this.#speed(p)) * 0.45); }
   #mult(p) { return 1 + Math.min(p.combo, 100) / 50; }
   #pop(p, txt, lane, col) { p.pops.push({ txt, lane, at: this.now, col }); if (p.pops.length > 8) p.pops.shift(); }
@@ -202,8 +214,10 @@ export class Game {
     const two = this.players.length === 2, W = this.W, H = this.H;
     this.players.forEach((p, i) => {
       const r = two ? { x: 0, y: i === 0 ? 0 : H / 2 + 2, w: W, h: H / 2 - 2 } : { x: 0, y: 0, w: W, h: H };
-      r.hitY = r.h * 0.8; r.base = r.hitY / this.o.look;
-      r.tileH = Math.max(26, Math.min(r.h * 0.2, r.base * this.o.minGap * 0.9));
+      // r.hitY = r.h * 0.8; r.base = r.hitY / this.o.look;
+      // r.tileH = Math.max(26, Math.min(r.h * 0.2, r.base * this.o.minGap * 0.9));
+      r.hitY = r.h * HIT_Y; r.base = r.hitY / this.o.look;
+      r.tileH = r.h * TILE_H;
       p.r = r;
     });
   }
@@ -227,7 +241,7 @@ export class Game {
   }
 
   #drawPlayer(p) {
-    const c = this.cx, r = p.r, w = r.w, h = r.h, lw = w / LANES, now = this.now, th = r.tileH, sp = this.#speed(p);
+    const c = this.cx, r = p.r, w = r.w, h = r.h, lw = w / LANES, now = this.now, sp = this.#speed(p);
     const beatT = this.o.beats[this.bi] ?? -9;
     const pulse = now >= beatT ? Math.max(0, 1 - (now - beatT) / 0.28) : 0;
     c.fillStyle = COL.lane; c.fillRect(0, 0, w, h);
@@ -243,9 +257,9 @@ export class Game {
     for (let i = p.first; i < p.notes.length; i++) {
       const n = p.notes[i], yB = r.hitY - (n.t - now) * sp;
       if (yB < -2) break;
-      const top = yB - th - n.dur * sp;
+      const th = this.#tileH(p, n, sp), top = yB - th - n.dur * sp;
       if (top > h) continue;
-      const x = n.lane * lw + 2, tw = lw - 4;
+      const x = n.lane * lw + 1, tw = lw - 2; // antes: + 2 y - 4
       if (n.dur > 0) {
         c.globalAlpha = n.st === 2 ? 0.5 : 1;
         c.fillStyle = n.st === 2 ? COL.red : 'rgba(255,255,255,.11)';
@@ -260,25 +274,27 @@ export class Game {
         continue;
       }
       if (n.st === 0) {
-        c.fillStyle = p.color; this.#rrect(x, yB - th, tw, th, 7); c.fill();
-        c.fillStyle = 'rgba(22,8,34,.22)'; c.fillRect(x + 3, yB - th * 0.28, tw - 6, th * 0.28 - 3);
+        c.fillStyle = p.color; this.#rrect(x, yB - th, tw, th - 1, 3); c.fill();
+        // borde de abajo, para distinguir fichas pegadas. Antes: 28 % del alto
+        c.fillStyle = 'rgba(22,8,34,.28)'; c.fillRect(x, yB - 7, tw, 6);
         if (i === 0) { c.textAlign = 'center'; c.textBaseline = 'middle'; this.#text('DALE', x + tw / 2, yB - th / 2, Math.min(20, lw * 0.22), COL.bg, false); }
       } else if (n.st === 1) {
-        const a = Math.max(0, 1 - (now - n.hitAt) / 0.25);
-        c.fillStyle = `rgba(255,255,255,${0.1 + 0.6 * a})`; this.#rrect(x, yB - th, tw, th, 7); c.fill();
+        // const a = Math.max(0, 1 - (now - n.hitAt) / 0.25);  y  rgba(255,255,255, 0.1 + 0.6 * a)
+        const a = Math.max(0, 1 - (now - n.hitAt) / 0.14); // al tocarla queda translúcida al tiro
+        c.fillStyle = `rgba(255,255,255,${0.12 + 0.5 * a})`; this.#rrect(x, yB - th, tw, th - 1, 3); c.fill();
       } else {
         c.fillStyle = Math.floor(now * 8) % 2 ? COL.red : '#7a1020'; this.#rrect(x, yB - th, tw, th, 7); c.fill();
       }
     }
     if (p.redTap) {
       const a = p.alive ? 1 - (now - p.redTap.at) / 0.45 : 1;
-      if (a > 0) { c.globalAlpha = a; c.fillStyle = COL.red; this.#rrect(p.redTap.lane * lw + 2, p.redTap.y - th / 2, lw - 4, th, 7); c.fill(); c.globalAlpha = 1; }
+      if (a > 0) { c.globalAlpha = a; c.fillStyle = COL.red; this.#rrect(p.redTap.lane * lw + 1, p.redTap.y - r.tileH / 2, lw - 2, r.tileH, 3); c.fill(); c.globalAlpha = 1; }
     }
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const q of p.pops) {
       const a = 1 - (now - q.at) / 0.55;
       if (a <= 0) continue;
-      c.globalAlpha = a; this.#text(q.txt, q.lane * lw + lw / 2, r.hitY - th - 14 - (1 - a) * 24, Math.min(18, lw * 0.2), q.col);
+      c.globalAlpha = a; this.#text(q.txt, q.lane * lw + lw / 2, r.hitY - r.tileH - 14 - (1 - a) * 24, Math.min(18, lw * 0.2), q.col);
     }
     c.globalAlpha = 1;
 

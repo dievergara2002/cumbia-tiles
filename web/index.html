@@ -144,9 +144,11 @@
     <div class="head"><h2>Temas</h2>
       <label class="btn small" for="aUpload">Subir carpeta del PC</label>
       <input id="aUpload" type="file" webkitdirectory directory multiple class="hide">
+      <label class="btn small ghost" for="aUploadOne">Subir un MP3</label>
+      <input id="aUploadOne" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" class="hide">
     </div>
     <label class="check"><input type="checkbox" id="aPublishNow"> Publicar las fichas al subirlas</label>
-    <p class="note">Elige la carpeta que crea el programa del PC (out/nombre-del-tema). También sirve una carpeta con un solo MP3.</p>
+    <p class="note">Elige la carpeta que crea el programa del PC (out/nombre-del-tema). Con «Subir un MP3» puedes subir una canción suelta, también desde el celular: las fichas se arman solas.</p>
     <ul id="aSongs" class="list"></ul>
   </section>
   <section class="apanel box hide" id="a-members">

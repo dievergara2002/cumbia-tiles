@@ -22,6 +22,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Fichas | Automáticas en el PC (Demucs separa instrumentos, Basic Pitch transcribe, librosa saca pulsos) y corregidas en un editor de línea de tiempo dentro de la app. |
 | Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. |
 | Reglas | Hay que tocar siempre la ficha más baja primero; tocar en vacío, fuera de orden o dejar pasar una ficha es error. |
+| Tamaño y velocidad | Medidos en un video de Piano Tiles de Diego (v1.1.0): fichas de 1/4 de pantalla y pegadas; la velocidad sale del ritmo del tema, con mínimo y máximo por dificultad (`TILE_H` y `SPEED` en `config.js`). |
 | Versus online | Supervivencia: el tema se repite (vuelta 1 Tranqui, 2 Movida, 3+ Ultra villera), cada 15 s sube 8 % la velocidad hasta 2,2×, pierde el primero en llegar a 10 errores. |
 | Dúo online | Cooperativo. Cada uno elige un instrumento distinto (teclado, percusión, bajo, güiro). Si fallas, tu instrumento se apaga en los dos celulares hasta que aciertes. |
 | Versiones | Cada tag `vX.Y.Z` se publica en `v/<versión>/` sin borrar las anteriores; Diego activa cuál usan todos desde el panel y puede volver atrás. |

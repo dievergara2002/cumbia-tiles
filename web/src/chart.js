@@ -17,7 +17,7 @@
 // tempo.beats (opcional) = segundos de cada pulso, para temas que no van
 // perfectamente parejos. Sin beats se usa offset + b * 60 / bpm.
 // =====================================================================
-import { LANES } from './config.js';
+import { LANES, SPEED, TILE_H, HIT_Y } from './config.js';
 
 export function tempoFns(tempo) {
   const spb = 60 / (tempo.bpm || 100);
@@ -54,6 +54,27 @@ export function toPlayNotes(chart, shift = 0) {
       return { t: t + shift, lane: n.l, dur: n.d > 0 ? toSec(n.b + n.d) - t : 0 };
     })
     .sort((a, b) => a.t - b.t || a.lane - b.lane);
+}
+
+// Segundos entre una fila de fichas y la siguiente (las fichas miden justo eso, para que queden pegadas).
+// Se ignora el 10 % más apretado, para que un adorno suelto no achique todas las fichas.
+export function rowGap(notes) {
+  const gaps = [];
+  let last = null;
+  for (const n of notes) {
+    if (last !== null && n.t - last <= 0.04) continue; // acorde
+    if (last !== null) gaps.push(n.t - last);
+    last = n.t;
+  }
+  if (!gaps.length) return 0.5;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length * 0.1)];
+}
+
+// Segundos que tarda una ficha en bajar hasta la línea, según el tema y la dificultad
+export function lookFor(notes, diff) {
+  const [min, max] = SPEED[diff];
+  return HIT_Y / Math.max(min, Math.min(max, TILE_H / rowGap(notes)));
 }
 
 export function sortNotes(notes) {

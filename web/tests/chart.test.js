@@ -1,7 +1,7 @@
 // Pruebas del formato de fichas y del armado automático: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tempoFns, toPlayNotes, validate } from '../src/chart.js';
+import { tempoFns, toPlayNotes, validate, rowGap, lookFor } from '../src/chart.js';
 import { analyze, buildChart } from '../src/autochart.js';
 
 test('tempo constante: pulso ↔ segundos', () => {
@@ -53,4 +53,18 @@ test('fichas automáticas: detecta 100 BPM y respeta las reglas', async () => {
     const single = play.filter((p, i) => !play.some((q, j) => j !== i && Math.abs(q.t - p.t) < 0.01));
     for (let i = 1; i < single.length; i++) if (single[i].t - single[i - 1].t < 0.3) assert.notEqual(single[i].lane, single[i - 1].lane);
   }
+});
+
+test('tamaño y velocidad de las fichas salen del tema', () => {
+  const cada = (s, n = 40) => Array.from({ length: n }, (_, i) => ({ t: i * s, lane: i % 4, dur: 0 }));
+  assert.ok(Math.abs(rowGap(cada(0.25)) - 0.25) < 1e-9);
+  // los acordes no cuentan como fila aparte, y un adorno suelto no achica todo
+  assert.ok(Math.abs(rowGap(cada(0.3).flatMap((n) => [n, { ...n, lane: (n.lane + 2) % 4 }])) - 0.3) < 1e-9);
+  assert.ok(rowGap([...cada(0.3), { t: 1.55, lane: 0, dur: 0 }].sort((a, b) => a.t - b.t)) > 0.29);
+  assert.equal(rowGap([]), 0.5);
+  // 4 filas por segundo = 1 pantalla por segundo = 0,8 s hasta la línea
+  assert.ok(Math.abs(lookFor(cada(0.25), 1) - 0.8) < 1e-9);
+  // nunca más rápido ni más lento que los límites de la dificultad
+  assert.ok(Math.abs(lookFor(cada(0.1), 2) - 0.8 / 1.4) < 1e-9);
+  assert.ok(Math.abs(lookFor(cada(2), 0) - 0.8 / 0.45) < 1e-9);
 });

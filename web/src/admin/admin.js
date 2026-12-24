@@ -69,7 +69,7 @@ const audioDuration = (file) => new Promise((res) => {
 });
 
 // Sube la carpeta que genera el pipeline de Python (out/<tema>/) o un MP3 suelto
-$('aUpload').onchange = async (e) => {
+$('aUpload').onchange = $('aUploadOne').onchange = async (e) => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
   const rel = (f) => (f.webkitRelativePath || f.name).split('/').slice(1).join('/') || f.name;

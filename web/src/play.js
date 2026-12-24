@@ -4,9 +4,9 @@
 // =====================================================================
 import { Game } from './engine.js';
 import { Mixer, loadBuffer, ctx } from './audio.js';
-import { toPlayNotes, tempoFns } from './chart.js';
+import { toPlayNotes, tempoFns, lookFor } from './chart.js';
 import { audioUrl, saveScore, ranking } from './supa.js';
-import { LOOK, MIN_GAP, VERSUS, COL, REACTIONS, KINDS, DIFFS } from './config.js';
+import { HIT_Y, VERSUS, COL, REACTIONS, KINDS, DIFFS } from './config.js';
 import { $, esc, busy, unbusy, settings } from './ui.js';
 
 const cv = () => $('cv');
@@ -77,14 +77,15 @@ export async function playLocal({ song, chart, chartId, diff, two, me, onExit })
   const tracks = await loadTracks(song, ['mix']);
   const mixer = new Mixer(); mixer.offsetMs = settings.offsetMs;
   mixer.add('mix', tracks.mix);
-  const notes = toPlayNotes(chart);
+  const notes = toPlayNotes(chart), look = lookFor(notes, diff);
   const endT = Math.max(lastEnd(notes) + 0.7, Math.min(lastEnd(notes) + 2.2, tracks.mix.duration + 0.2));
   const players = two
     ? [{ name: settings.n2 || 'Arriba', color: COL.pink, rot: true }, { name: settings.n1 || 'Abajo', color: COL.grn }]
     : [{ name: '', color: COL.pink }];
 
   const game = new Game(cv(), {
-    players, notes, look: LOOK[diff], minGap: MIN_GAP[diff], lives: settings.lives, endT,
+    // look: LOOK[diff], minGap: MIN_GAP[diff]
+    players, notes, look, lives: settings.lives, endT,
     beats: beatsOf(chart, tracks.mix.duration), clock: () => mixer.songTime(),
     onEvent: (e) => { if (e.type === 'dead' && game.players.every((p) => !p.alive)) mixer.stop(0.6); },
     onEnd: async (g) => {
@@ -116,7 +117,7 @@ export async function playLocal({ song, chart, chartId, diff, two, me, onExit })
 
   if (location.search.includes('debug')) window.__game = game; // para pruebas automáticas
   enterGame({ pausable: true, reactions: false });
-  mixer.start(mixer.ac.currentTime + LOOK[diff] + 0.8);
+  mixer.start(mixer.ac.currentTime + look + 0.8);
   game.start();
 }
 
@@ -140,8 +141,8 @@ export async function playVersus({ room, song, charts, startAt, me, onExit }) {
   const speedAt = (t) => Math.min(VERSUS.maxSpeed, 1 + VERSUS.speedStep * Math.floor(Math.max(0, t) / VERSUS.rampEvery));
   const game = new Game(cv(), {
     players: [{ name: me.nickname, color: COL.grn }],
-    notes: [...loopNotes(0), ...loopNotes(1)],
-    look: LOOK[1], minGap: MIN_GAP[2], lives: VERSUS.maxErrors, endT: Infinity,
+    // notes: [...loopNotes(0), ...loopNotes(1)], look: LOOK[1], minGap: MIN_GAP[2]
+    notes: loopNotes(0), look: HIT_Y / VERSUS.startSpeed, lives: VERSUS.maxErrors, endT: Infinity,
     beats: beatsOf(charts[0], D, 30), clock: () => mixer.songTime(), speedAt,
     onEvent: (e) => {
       if (e.type === 'dead' && !over) { over = true; outcome = 'lose'; room.send('dead'); setTimeout(() => game.finish(), 1200); }
@@ -165,6 +166,8 @@ export async function playVersus({ room, song, charts, startAt, me, onExit }) {
       [{ label: 'Volver a la sala', go: onExit }]);
     },
   });
+
+  game.addNotes(loopNotes(1)); // aparte, para que cada vuelta tenga su propio tamaño de ficha
 
   room.on('state', (s) => Object.assign(foe, s));
   room.on('react', (r) => bubbles.push({ txt: r.txt, at: game.now }));
@@ -198,7 +201,8 @@ export async function playDuo({ room, song, myInst, partnerInst, chart, chartId,
 
   const game = new Game(cv(), {
     players: [{ name: `${me.nickname} · ${KINDS[myInst]}`, color: COL.cyan }],
-    notes, look: LOOK[diff], minGap: MIN_GAP[diff], lives: 1e9, showLives: false, endT,
+    // look: LOOK[diff], minGap: MIN_GAP[diff]
+    notes, look: lookFor(notes, diff), lives: 1e9, showLives: false, endT,
     beats: beatsOf(chart, mixer.duration), clock: () => mixer.songTime(),
     onEvent: (e) => { if (e.type === 'hit') gate(true); if (e.type === 'miss') gate(false); },
     overlay: (c, W, H, now) => {

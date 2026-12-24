@@ -18,6 +18,12 @@ export const INSTRUMENTS = ['teclado', 'percusion', 'bajo', 'guiro'];
 export const LOOK = [1.75, 1.4, 1.12];
 // Separación mínima entre fichas, por dificultad (segundos). Define la altura de las fichas.
 export const MIN_GAP = [0.3, 0.19, 0.125];
+// Desde v1.1.0 las partidas ya no usan LOOK ni MIN_GAP: el tamaño y la velocidad salen de estos dos ajustes
+// (medidos en un video de Piano Tiles: fichas de 1/4 de pantalla, pegadas, y casi 1 pantalla por segundo).
+export const TILE_H = 0.25; // alto de una ficha (parte de la pantalla)
+// Velocidad mínima y máxima por dificultad (pantallas por segundo). Dentro de ese rango la decide el tema.
+export const SPEED = [[0.45, 0.85], [0.6, 1.1], [0.75, 1.4]];
+export const HIT_Y = 0.8;   // dónde cae el pulso (parte de la pantalla, desde arriba)
 
 // Versus de supervivencia
 export const VERSUS = {
@@ -25,6 +31,7 @@ export const VERSUS = {
   rampEvery: 15,     // cada cuántos segundos sube la velocidad
   speedStep: 0.08,   // cuánto sube cada vez (8 %)
   maxSpeed: 2.2,     // velocidad máxima (2,2 veces la inicial)
+  startSpeed: 0.7,   // velocidad inicial (pantallas por segundo)
 };
 
 // Reacciones en la batalla online
