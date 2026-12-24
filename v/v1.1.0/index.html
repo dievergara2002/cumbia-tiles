@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Cumbia Tiles</title>
+<meta name="theme-color" content="#160822">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cumbia Tiles">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="icon" href="../../icon-192.png">
+<link rel="apple-touch-icon" href="../../icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="./assets/index-BHlKefWJ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B5Zru5kk.css">
+</head>
+<body>
+
+<div id="update" class="banner hide">Hay una versión nueva (<span id="updateV"></span>). <button class="btn small" id="updateBtn">Actualizar</button></div>
+
+<!-- Sin configurar: modo local para probar en el PC -->
+<main id="noConfig" class="screen hide">
+  <header class="hero small"><h1><span>CUMBIA</span><span>TILES</span></h1></header>
+  <section class="box">
+    <h2>Modo local</h2>
+    <p class="note">Falta conectar Supabase (archivo .env). Mientras tanto puedes jugar un MP3 de tu PC con fichas automáticas, o abrir el editor y exportar fichas en JSON.</p>
+    <div class="row">
+      <label class="btn" for="localFile">Jugar un MP3</label><input id="localFile" type="file" accept="audio/*" class="hide">
+      <button class="btn ghost" id="localEditor">Abrir editor</button>
+    </div>
+  </section>
+</main>
+
+<!-- Login -->
+<main id="login" class="screen hide">
+  <header class="hero"><div class="lanes" aria-hidden="true"><i><b style="animation-delay:-.3s"></b></i><i><b class="y" style="animation-delay:-1.5s"></b></i><i><b style="animation-delay:-.9s"></b></i><i><b style="animation-delay:-2.1s"></b></i></div>
+    <div><h1><span>CUMBIA</span><span>TILES</span></h1><p class="tag">Solo para invitados.</p></div></header>
+  <section class="box">
+    <button class="btn wide" id="gLogin">Entrar con Google</button>
+    <p class="note center">o con un código por correo</p>
+    <input id="email" type="email" autocomplete="email" placeholder="tu correo">
+    <button class="btn ghost wide" id="codeSend">Mandarme un código</button>
+    <div id="codeBox" class="hide">
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="código de 6 dígitos">
+      <button class="btn wide" id="codeOk">Entrar</button>
+    </div>
+  </section>
+</main>
+
+<main id="noMember" class="screen hide">
+  <section class="box"><h2>Todavía no estás invitado</h2>
+    <p>Entraste como <strong id="notInvited"></strong>. Pídele al administrador que agregue ese correo.</p>
+    <button class="btn ghost" data-logout>Salir</button></section>
+</main>
+
+<main id="nickname" class="screen hide">
+  <section class="box"><h2>¿Cómo te dicen?</h2>
+    <p class="note">Tu apodo sale en el ranking y en las batallas.</p>
+    <input id="nick" maxlength="16" placeholder="Apodo">
+    <button class="btn wide" id="nickSave">Listo</button></section>
+</main>
+
+<!-- Inicio -->
+<main id="home" class="screen hide">
+  <header class="hero small">
+    <div class="lanes" aria-hidden="true"><i><b style="animation-delay:-.3s"></b></i><i><b class="y" style="animation-delay:-1.5s"></b></i><i><b style="animation-delay:-.9s"></b></i><i><b style="animation-delay:-2.1s"></b></i></div>
+    <div><h1><span>CUMBIA</span><span>TILES</span></h1><p class="tag">Hola, <span id="hello"></span></p></div>
+  </header>
+  <section class="box">
+    <div class="head"><h2>Temas</h2><button class="btn small" id="onlineBtn">Online</button></div>
+    <ul id="songs" class="list"></ul>
+  </section>
+  <section class="box">
+    <h2>Dificultad</h2>
+    <div class="seg">
+      <input type="radio" name="diff" id="d0" value="0"><label for="d0">Tranqui</label>
+      <input type="radio" name="diff" id="d1" value="1"><label for="d1">Movida</label>
+      <input type="radio" name="diff" id="d2" value="2"><label for="d2">Ultra<small>villera</small></label>
+    </div>
+    <h2>Vidas</h2>
+    <div class="seg">
+      <input type="radio" name="lives" id="l1" value="1"><label for="l1">1<small>como Piano Tiles</small></label>
+      <input type="radio" name="lives" id="l3" value="3"><label for="l3">3<small>con aguante</small></label>
+    </div>
+    <div class="acts">
+      <button class="btn big" id="playSolo">¡DALE!</button>
+      <button class="btn ghost" id="playTwo">Batalla en un celu</button>
+      <button class="btn ghost" id="rankBtn">Ranking</button>
+    </div>
+    <details>
+      <summary>Nombres para la batalla en un celu y sincronía</summary>
+      <div class="names"><div><label for="n1">Abajo</label><input id="n1" maxlength="14"></div><div><label for="n2">Arriba</label><input id="n2" maxlength="14"></div></div>
+      <div class="sync"><input type="range" id="off" min="-250" max="250" step="5"><output id="offv">0 ms</output></div>
+      <p class="note">Si las fichas llegan antes que el golpe, súbelo; si llegan tarde, bájalo. Con audífonos bluetooth suele ir entre 150 y 250.</p>
+    </details>
+  </section>
+  <footer class="foot"><button class="btn small ghost hide" id="adminBtn">Administrar</button><button class="btn small ghost" data-logout>Salir</button><span>versión <span id="ver"></span></span></footer>
+</main>
+
+<main id="rank" class="screen hide">
+  <section class="box"><h2>Ranking</h2><p class="note" id="rankT"></p><div id="rankList"></div><button class="btn ghost" data-home>Volver</button></section>
+</main>
+
+<!-- Online -->
+<main id="online" class="screen hide">
+  <section class="box">
+    <h2>Crear sala</h2>
+    <div class="acts">
+      <button class="btn" id="createVs">Versus 1 vs 1<small>supervivencia: acelera hasta que uno cae</small></button>
+      <button class="btn ghost" id="createDuo">Dúo cooperativo<small>cada uno toca un instrumento</small></button>
+    </div>
+  </section>
+  <section class="box">
+    <h2>Unirme con código</h2>
+    <div class="row"><input id="joinCode" maxlength="4" placeholder="ABCD" autocapitalize="characters"><button class="btn" id="joinBtn">Entrar</button></div>
+  </section>
+  <button class="btn ghost wide" data-home>Volver</button>
+</main>
+
+<main id="lobby" class="screen hide">
+  <section class="box">
+    <p class="note">Código de la sala</p>
+    <div class="code" id="roomCode"></div>
+    <h2 id="lobbyMode"></h2>
+    <ul id="lobbyPeers" class="peers"></ul>
+    <h2>Tema</h2><div id="lobbySong"></div>
+    <div id="lobbyDiffRow"><h2>Dificultad</h2>
+      <div class="seg">
+        <input type="radio" name="ldiff" id="ld0" value="0"><label for="ld0">Tranqui</label>
+        <input type="radio" name="ldiff" id="ld1" value="1"><label for="ld1">Movida</label>
+        <input type="radio" name="ldiff" id="ld2" value="2"><label for="ld2">Ultra</label>
+      </div></div>
+    <div id="lobbyInstRow"><h2>Tu instrumento</h2><div id="lobbyInst" class="chips"></div></div>
+    <div class="acts"><button class="btn" id="readyBtn">Estoy listo</button><button class="btn big" id="goBtn">¡Empezar!</button><button class="btn ghost" id="leaveRoom">Salir de la sala</button></div>
+  </section>
+</main>
+
+<!-- Administrador -->
+<main id="admin" class="screen wide hide">
+  <div class="tabs"><button data-atab="songs">Temas</button><button data-atab="members">Invitados</button><button data-atab="versions">Versiones</button><button class="ghost" id="adminBack">Volver</button></div>
+  <section class="apanel box" id="a-songs">
+    <div class="head"><h2>Temas</h2>
+      <label class="btn small" for="aUpload">Subir carpeta del PC</label>
+      <input id="aUpload" type="file" webkitdirectory directory multiple class="hide">
+      <label class="btn small ghost" for="aUploadOne">Subir un MP3</label>
+      <input id="aUploadOne" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" class="hide">
+    </div>
+    <label class="check"><input type="checkbox" id="aPublishNow"> Publicar las fichas al subirlas</label>
+    <p class="note">Elige la carpeta que crea el programa del PC (out/nombre-del-tema). Con «Subir un MP3» puedes subir una canción suelta, también desde el celular: las fichas se arman solas.</p>
+    <ul id="aSongs" class="list"></ul>
+  </section>
+  <section class="apanel box hide" id="a-members">
+    <h2>Invitados</h2>
+    <div class="row"><input id="aEmail" type="email" placeholder="correo@gmail.com"><button class="btn" id="aAddMember">Invitar</button></div>
+    <ul id="aMembers" class="list"></ul>
+  </section>
+  <section class="apanel box hide" id="a-versions">
+    <h2>Versiones del juego</h2>
+    <p class="note">Estás usando la <strong id="aRunning"></strong>. La versión activa es la que abren todos. Si una nueva salió mala, activa la anterior.</p>
+    <ul id="aVersions" class="list"></ul>
+  </section>
+</main>
+
+<main id="editor" class="screen wide hide">
+  <div class="edbar">
+    <button class="btn small ghost" id="edBack">Volver</button>
+    <strong id="edTitle"></strong>
+    <select id="edKind"></select>
+    <select id="edDiff"><option value="0">Tranqui</option><option value="1" selected>Movida</option><option value="2">Ultra villera</option></select>
+    <span class="tag" id="edState"></span>
+  </div>
+  <div class="edbar">
+    <button class="btn small" id="edPlay">Reproducir</button>
+    <button class="btn small ghost" id="edRec">Grabar</button>
+    <label>Grilla <select id="edSnap"><option value="1">negra</option><option value="0.5">corchea</option><option value="0.25" selected>semicorchea</option></select></label>
+    <label class="check"><input type="checkbox" id="edTic" checked> tic en cada ficha</label>
+    <label>BPM <input id="edBpm" type="number" step="0.01"></label>
+    <label>Inicio (s) <input id="edOff" type="number" step="0.001"></label>
+  </div>
+  <div class="edwrap"><canvas id="edCv" tabindex="0"></canvas></div>
+  <p class="note" id="edInfo"></p>
+  <div class="edbar">
+    <button class="btn small ghost" id="edAuto">Automáticas</button>
+    <select id="edCopyFrom"><option value="">Copiar de…</option><option value="0">Tranqui</option><option value="1">Movida</option><option value="2">Ultra villera</option></select>
+    <button class="btn small ghost" id="edTest">Probar jugando</button>
+    <span id="edCloud"><button class="btn small ghost" id="edSave">Guardar borrador</button> <button class="btn small" id="edPublish">Publicar</button></span>
+    <span id="edLocal" class="hide"><label class="btn small ghost" for="edOpenAudio">Abrir audio</label><input id="edOpenAudio" type="file" accept="audio/*" class="hide">
+      <label class="btn small ghost" for="edImport">Importar JSON</label><input id="edImport" type="file" accept=".json" class="hide">
+      <button class="btn small" id="edExport">Exportar JSON</button></span>
+  </div>
+  <p class="note">Clic pone ficha (arrastra = larga) · shift+clic selecciona varias · clic derecho borra · espacio reproduce · ctrl+rueda zoom · Grabar + D F J K mientras suena · ctrl+C / ctrl+V repite patrones.</p>
+</main>
+
+<!-- Juego -->
+<canvas id="cv" class="hide"></canvas>
+<button id="pause" class="hide" aria-label="Pausa">II</button>
+<div id="reacts" class="hide"></div>
+
+<div id="busy" class="ov hide"><div class="panel"><h2 id="busyT"></h2><div class="bar"><i id="busyB"></i></div><p class="note" id="busyN"></p></div></div>
+<div id="pmenu" class="ov hide"><div class="panel"><h2>Pausa</h2><div class="acts">
+  <button class="btn" id="resume">Seguir</button><button class="btn ghost" id="restart">Empezar de nuevo</button><button class="btn ghost" id="quit">Volver al menú</button></div></div></div>
+<div id="results" class="ov hide"><div class="panel"><div id="resBody"></div><div class="acts" id="resActs"></div></div></div>
+<div id="toast" class="toast hide" role="status"></div>
+
+</body>
+</html>
