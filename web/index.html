@@ -183,6 +183,13 @@
   <div class="edwrap"><canvas id="edCv" tabindex="0"></canvas></div>
   <div id="edPads" class="hide"><button data-lane="0">1</button><button data-lane="1">2</button><button data-lane="2">3</button><button data-lane="3">4</button></div>
   <div class="edbar">
+    <span class="note">Mover ficha</span>
+    <button class="btn small ghost" id="edLeft" aria-label="Mover ficha antes">◀</button>
+    <button class="btn small ghost" id="edRight" aria-label="Mover ficha después">▶</button>
+    <button class="btn small ghost" id="edUp" aria-label="Subir de carril">▲</button>
+    <button class="btn small ghost" id="edDown" aria-label="Bajar de carril">▼</button>
+  </div>
+  <div class="edbar">
     <button class="btn small ghost" id="edUndo">Deshacer</button>
     <button class="btn small ghost" id="edRedo">Rehacer</button>
     <button class="btn small ghost" id="edDel">Borrar ficha</button>
@@ -204,7 +211,7 @@
       <label class="btn small ghost" for="edImport">Importar JSON</label><input id="edImport" type="file" accept=".json" class="hide">
       <button class="btn small" id="edExport">Exportar JSON</button></span>
   </div>
-  <p class="note forTouch">Toca un espacio vacío para poner una ficha. Toca una ficha para elegirla, o arrástrala para moverla. Arrastra el fondo para avanzar, y usa dos dedos para acercar. Con Grabar pones fichas tocando los 4 botones mientras suena.</p>
+  <p class="note forTouch">Toca un espacio vacío para poner una ficha. Toca una ficha para elegirla y muévela con las flechas, o arrástrala: de lado cambia el momento, arriba o abajo cambia el carril. Arrastra el fondo para avanzar, y usa dos dedos para acercar. Con Grabar pones fichas tocando los 4 botones mientras suena.</p>
   <p class="note forMouse">Clic pone ficha (arrastra = larga) · shift+clic selecciona varias · clic derecho borra · espacio reproduce · ctrl+rueda zoom · Grabar + D F J K mientras suena · ctrl+C / ctrl+V repite patrones.</p>
 </main>
 

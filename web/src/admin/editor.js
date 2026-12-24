@@ -2,6 +2,7 @@
 // Editor de fichas (línea de tiempo). En el PC con mouse y teclado, en el celular con los dedos.
 //
 //  Con los dedos: toque en vacío pone una ficha · toque en ficha la selecciona · arrastrar ficha la mueve
+//  (de lado = cambia el momento, arriba/abajo = cambia el carril, nunca los dos a la vez; las flechas la mueven un paso)
 //  · arrastrar en vacío avanza o retrocede · dos dedos = zoom · Grabar = tocar los 4 botones mientras suena
 //
 //  Con mouse y teclado:
@@ -33,9 +34,10 @@ const E = {
 };
 const cv = $('edCv'), c2 = cv.getContext('2d');
 const RULER = 26, ROWH = 54;
+const NW = matchMedia('(pointer: coarse)').matches ? 22 : 12; // ancho de la ficha: más gorda en el celular
 const KEYS = { d: 0, f: 1, j: 2, k: 3 };
 const FINGERS = matchMedia('(pointer: coarse)').matches; // celular o tablet
-if (FINGERS) $('edRepl').checked = true;
+if (FINGERS) { $('edRepl').checked = true; E.ppb = 130; } // más acercado, para que cada paso se note con el dedo
 
 export async function openEditor({ song, back }) {
   E.song = song; E.back = back; E.local = !song;
@@ -213,6 +215,12 @@ cv.addEventListener('wheel', (e) => {
 // ---------- dedos ----------
 const spot = (t) => { const r = cv.getBoundingClientRect(); return { x: t.clientX - r.left, y: t.clientY - r.top }; };
 const spread = (ts) => Math.max(20, Math.abs(ts[0].clientX - ts[1].clientX));
+// Mueve un grupo de fichas sin deformarlo: si una topa con el borde, se frenan todas
+function moveSet(moves, db, dl) {
+  db = Math.max(db, -Math.min(...moves.map((s) => s.b)));
+  dl = Math.max(-Math.min(...moves.map((s) => s.l)), Math.min(LANES - 1 - Math.max(...moves.map((s) => s.l)), dl));
+  for (const s of moves) { s.n.b = s.b + db; s.n.l = s.l + dl; }
+}
 // Con el dedo se busca la ficha más cercana, con más margen que con el mouse
 function noteNear(x, y) {
   const l = laneOf(y), far = (n) => Math.max(0, xOf(n.b) - x, x - xOf(n.b + n.d));
@@ -243,12 +251,16 @@ cv.addEventListener('touchmove', (e) => {
   if (!t.moved && t.hit) {
     if (!E.sel.has(t.hit)) { if (!E.multi) E.sel.clear(); E.sel.add(t.hit); }
     t.moves = [...E.sel].map((n) => ({ n, b: n.b, l: n.l }));
+    t.axis = Math.abs(x - t.x) >= Math.abs(y - t.y) ? 'x' : 'y'; // se decide al empezar y no cambia hasta soltar
+    if (E.playing) stop(); // con el tema sonando la línea de tiempo se corre sola debajo del dedo
   }
   t.moved = true;
   if (t.ruler) { E.head = Math.max(0, T().toSec(bOf(x))); }
   else if (t.moves) {
-    const db = snapB((x - t.x) / E.ppb), dl = laneOf(y) - laneOf(t.y);
-    for (const s of t.moves) { s.n.b = Math.max(0, s.b + db); s.n.l = Math.max(0, Math.min(LANES - 1, s.l + dl)); }
+    // const db = snapB((x - t.x) / E.ppb), dl = laneOf(y) - laneOf(t.y);
+    // for (const s of t.moves) { s.n.b = Math.max(0, s.b + db); s.n.l = Math.max(0, Math.min(LANES - 1, s.l + dl)); }
+    if (t.axis === 'x') moveSet(t.moves, snapB((x - t.x) / E.ppb), 0);
+    else moveSet(t.moves, 0, Math.round((y - t.y) / ROWH));
   } else if (!E.playing) E.view = Math.max(-1, t.view - (x - t.x) / E.ppb);
   E.dirty = true;
 }, { passive: false });
@@ -294,6 +306,13 @@ function growSel(dir) {
   const before = snapshot(); for (const n of E.sel) n.d = Math.max(0, n.d + dir * E.snap);
   if (before !== snapshot()) commit(before);
 }
+function nudge(db, dl) {
+  if (!E.sel.size) return toast('Primero toca una ficha para elegirla');
+  const before = snapshot(); moveSet([...E.sel].map((n) => ({ n, b: n.b, l: n.l })), db * E.snap, dl);
+  if (before !== snapshot()) commit(before);
+}
+$('edLeft').onclick = () => nudge(-1, 0); $('edRight').onclick = () => nudge(1, 0);
+$('edUp').onclick = () => nudge(0, -1); $('edDown').onclick = () => nudge(0, 1);
 function zoom(f) { const w = cv.clientWidth / 2, b = bOf(w); E.ppb = Math.max(20, Math.min(400, E.ppb * f)); E.view = Math.max(-1, b - w / E.ppb); E.dirty = true; }
 function setMulti(on) { E.multi = on; $('edMulti').classList.toggle('on', on); if (!on) { E.sel.clear(); E.dirty = true; } }
 $('edDel').onclick = delSel; $('edUndo').onclick = undo; $('edRedo').onclick = redo;
@@ -421,6 +440,14 @@ function draw() {
     if (isBar && b >= 0) { c2.fillStyle = COL.yel; c2.font = '12px Rubik, sans-serif'; c2.fillText('compás ' + (Math.round(b) / 4 + 1), x + 3, 17); }
   }
   c2.fillStyle = 'rgba(255,255,255,.1)'; c2.fillRect(0, RULER - 1, W, 1);
+  // mientras se arrastra: dónde estaba (contorno) y dónde va a quedar (línea y texto arriba, que el dedo no tapa)
+  const mv = E.touch?.moves;
+  if (mv) {
+    for (const s of mv) { c2.strokeStyle = 'rgba(255,255,255,.5)'; c2.strokeRect(xOf(s.b) - NW / 2 + 1, RULER + s.l * ROWH + 6, NW, ROWH - 12); }
+    const n = E.touch.hit, x = xOf(n.b);
+    c2.fillStyle = 'rgba(255,229,0,.14)'; c2.fillRect(0, RULER + n.l * ROWH, W, ROWH);
+    c2.fillStyle = COL.yel; c2.fillRect(x, RULER, 1, ROWH * LANES);
+  }
   // fichas
   for (const n of E.chart.notes) {
     const x = xOf(n.b), x2 = xOf(n.b + n.d), y = RULER + n.l * ROWH;
@@ -428,9 +455,15 @@ function draw() {
     const sel = E.sel.has(n);
     if (n.d > 0) { c2.fillStyle = sel ? 'rgba(255,229,0,.45)' : 'rgba(255,46,154,.45)'; c2.fillRect(x, y + ROWH * 0.32, x2 - x, ROWH * 0.36); }
     c2.fillStyle = sel ? COL.yel : COL.pink;
-    c2.fillRect(x - 5, y + 6, 12, ROWH - 12);
+    // c2.fillRect(x - 5, y + 6, 12, ROWH - 12);
+    c2.fillRect(x - NW / 2 + 1, y + 6, NW, ROWH - 12);
   }
   for (let l = 0; l < LANES; l++) { c2.fillStyle = 'rgba(255,255,255,.5)'; c2.font = '12px Rubik, sans-serif'; c2.fillText(String(l + 1) + ' ' + 'DFJK'[l], 4, RULER + l * ROWH + 16); }
+  if (mv) {
+    const n = E.touch.hit, txt = `carril ${n.l + 1} · compás ${Math.floor(n.b / 4) + 1}, pulso ${+(n.b % 4 + 1).toFixed(2)}`;
+    c2.font = '700 13px Rubik, sans-serif'; const w = c2.measureText(txt).width + 16, x = Math.max(0, Math.min(W - w, xOf(n.b) - w / 2));
+    c2.fillStyle = COL.yel; c2.fillRect(x, 0, w, RULER - 2); c2.fillStyle = COL.bg; c2.fillText(txt, x + 8, 17);
+  }
   // cabezal
   const hx = xOf(tf.toBeat(playTime()));
   c2.fillStyle = COL.grn; c2.fillRect(hx, 0, 2, RULER + ROWH * LANES);
