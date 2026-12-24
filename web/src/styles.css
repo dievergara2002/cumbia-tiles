@@ -85,6 +85,11 @@ summary { cursor: pointer; min-height: 32px; color: var(--mut); }
 .edbar > span { display: flex; flex-wrap: wrap; gap: 10px; }
 .edbar label { display: flex; gap: 6px; align-items: center; color: var(--mut); font-size: 14px; }
 .edwrap { margin-top: 12px; border-radius: 10px; overflow: hidden; border: 2px solid var(--line); }
+#edPads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#edPads button { height: 130px; border: 0; border-radius: 8px; background: var(--card); color: var(--mut); font-weight: 800; font-size: 22px; touch-action: none; -webkit-touch-callout: none; }
+#edPads button.on { background: var(--pink); color: #fff; }
+.forTouch { display: none; }
+@media (pointer: coarse) { .forTouch { display: block; } .forMouse { display: none; } }
 #edCv { display: block; width: 100%; outline: none; cursor: crosshair; }
 
 #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: block; background: var(--bg); }

@@ -1,6 +1,10 @@
 // =====================================================================
-// Editor de fichas (línea de tiempo, pensado para el PC con mouse).
+// Editor de fichas (línea de tiempo). En el PC con mouse y teclado, en el celular con los dedos.
 //
+//  Con los dedos: toque en vacío pone una ficha · toque en ficha la selecciona · arrastrar ficha la mueve
+//  · arrastrar en vacío avanza o retrocede · dos dedos = zoom · Grabar = tocar los 4 botones mientras suena
+//
+//  Con mouse y teclado:
 //  Clic en vacío ............ pone una ficha (arrastra a la derecha = ficha larga)
 //  Clic en ficha ............ la selecciona · arrastrar la mueve
 //  Shift + clic ............. agrega a la selección
@@ -25,11 +29,13 @@ const E = {
   song: null, kind: 'solo', diff: 1, chart: null, chartId: null, sel: new Set(),
   undo: [], redo: [], clip: [], ppb: 90, view: -1, snap: 0.25,
   buf: null, peaks: null, mixer: null, playing: false, head: 0, playFrom: 0, playStart: 0,
-  rec: false, held: {}, drag: null, tic: true, lastTic: -1, dirty: true, back: null, local: false,
+  rec: false, held: {}, take: null, takeNotes: new Set(), multi: false, touch: null, an: null, saved: '[]', leave: false, drag: null, tic: true, lastTic: -1, dirty: true, back: null, local: false,
 };
 const cv = $('edCv'), c2 = cv.getContext('2d');
 const RULER = 26, ROWH = 54;
 const KEYS = { d: 0, f: 1, j: 2, k: 3 };
+const FINGERS = matchMedia('(pointer: coarse)').matches; // celular o tablet
+if (FINGERS) $('edRepl').checked = true;
 
 export async function openEditor({ song, back }) {
   E.song = song; E.back = back; E.local = !song;
@@ -40,8 +46,9 @@ export async function openEditor({ song, back }) {
     .map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('edTitle').textContent = song ? song.title : 'Editor local (sin servidor)';
   E.kind = $('edKind').value; E.diff = +$('edDiff').value;
+  setRec(false); setMulti(false);
   resize();
-  if (song) await loadAll(); else { E.chart = emptyChart(E.kind, E.diff); refresh(); }
+  if (song) await loadAll(); else { E.chart = emptyChart(E.kind, E.diff); refresh(); E.saved = full(); }
   requestAnimationFrame(frame);
 }
 
@@ -52,23 +59,49 @@ async function loadAll() {
   try {
     const path = E.kind === 'solo' ? E.song.mix_path : E.song.stems?.[E.kind];
     E.buf = await loadBuffer(() => audioUrl(path), null, path);
-    E.peaks = peaks(E.buf);
-    const { data } = await sb.from('charts').select('id, data, published')
+    E.peaks = peaks(E.buf); E.an = null;
+    const { data, error } = await sb.from('charts').select('id, data, published')
       .eq('song_id', E.song.id).eq('kind', E.kind).eq('difficulty', E.diff).maybeSingle();
+    if (error) throw error;
     E.chart = data?.data || emptyChart(E.kind, E.diff, await guessTempo());
     E.chartId = data?.id || null;
-    $('edState').textContent = data ? (data.published ? 'publicada' : 'borrador') : 'nueva';
-  } catch (e) { toast('No se pudo cargar: ' + e.message); }
+    // $('edState').textContent = data ? (data.published ? 'publicada' : 'borrador') : 'nueva';
+    // Si nadie ha hecho fichas para esta dificultad, parte con las automáticas para corregirlas encima
+    if (!data) await autoNotes();
+    $('edState').textContent = data ? (data.published ? 'publicada' : 'borrador') : 'automáticas';
+  } catch (e) {
+    // Sin las fichas guardadas a la vista no se edita: así no se pisan por accidente
+    unbusy(); toast('No se pudo cargar: ' + e.message); E.back(); return;
+  }
   unbusy();
   E.undo = []; E.redo = []; E.sel.clear(); E.head = 0; E.view = -1;
-  refresh();
+  refresh(); // ordena las fichas, por eso va antes de anotar lo guardado
+  E.saved = full(); E.leave = false;
+}
+
+// Analiza el audio una sola vez por tema
+async function analysis() {
+  if (!E.an) {
+    busy('Sacando el ritmo…', 0);
+    E.an = await analyzeBuffer(E.buf, (f) => { $('busyB').style.width = Math.round(f * 100) + '%'; });
+    unbusy();
+  }
+  return E.an;
+}
+
+// true = se puede salir. Con cambios sin guardar avisa la primera vez y deja pasar la segunda.
+function canLeave() {
+  if (!E.chart || full() === E.saved || E.leave) { E.leave = false; return true; }
+  E.leave = true;
+  toast('Tienes cambios sin guardar. Guárdalos, o repite para salir sin guardar.', 4500);
+  return false;
 }
 
 async function guessTempo() {
   // Si otra ficha del tema ya tiene tempo, se reutiliza; si no, se detecta del audio
   const { data } = await sb.from('charts').select('data').eq('song_id', E.song.id).limit(1);
   if (data?.[0]?.data?.tempo) return data[0].data.tempo;
-  const an = await analyzeBuffer(E.buf);
+  const an = await analysis();
   return { bpm: Math.round(an.bpm * 100) / 100, beats: an.beatTimes.map((t) => Math.round(t * 1e4) / 1e4) };
 }
 
@@ -78,16 +111,26 @@ function peaks(buf) {
   return out;
 }
 
-$('edKind').onchange = () => { E.kind = $('edKind').value; E.song ? loadAll() : refresh(); };
-$('edDiff').onchange = () => { E.diff = +$('edDiff').value; E.song ? loadAll() : refresh(); };
+$('edKind').onchange = () => { if (E.song && !canLeave()) { $('edKind').value = E.kind; return; } E.kind = $('edKind').value; E.song ? loadAll() : refresh(); };
+$('edDiff').onchange = () => { if (E.song && !canLeave()) { $('edDiff').value = E.diff; return; } E.diff = +$('edDiff').value; E.song ? loadAll() : refresh(); };
 $('edSnap').onchange = () => { E.snap = +$('edSnap').value; };
 $('edTic').onchange = () => { E.tic = $('edTic').checked; };
-$('edRec').onclick = () => { E.rec = !E.rec; $('edRec').classList.toggle('on', E.rec); $('edRec').textContent = E.rec ? 'Grabando (D F J K)' : 'Grabar'; cv.focus(); };
-$('edBack').onclick = () => { stop(); E.back(); };
+function setRec(on) {
+  E.rec = on;
+  $('edRec').classList.toggle('on', on); $('edRec').textContent = on ? (FINGERS ? 'Parar de grabar' : 'Grabando (D F J K)') : 'Grabar';
+  $('edPads').classList.toggle('hide', !on);
+  if (!on) endTake();
+}
+$('edRec').onclick = () => {
+  setRec(!E.rec);
+  if (FINGERS) { stop(); if (E.rec) play(); } else cv.focus();
+};
+$('edBack').onclick = () => { stop(); if (E.song && !canLeave()) return; setRec(false); E.back(); };
 
 // ---------- historial ----------
 const snapshot = () => JSON.stringify(E.chart.notes);
-function commit(before) { E.undo.push(before); if (E.undo.length > 200) E.undo.shift(); E.redo = []; refresh(); }
+const full = () => JSON.stringify([E.chart.notes, E.chart.tempo]); // para saber si hay cambios sin guardar
+function commit(before) { E.leave = false; E.undo.push(before); if (E.undo.length > 200) E.undo.shift(); E.redo = []; refresh(); }
 function undo() { if (!E.undo.length) return; E.redo.push(snapshot()); E.chart.notes = JSON.parse(E.undo.pop()); E.sel.clear(); refresh(); }
 function redo() { if (!E.redo.length) return; E.undo.push(snapshot()); E.chart.notes = JSON.parse(E.redo.pop()); E.sel.clear(); refresh(); }
 
@@ -167,6 +210,127 @@ cv.addEventListener('wheel', (e) => {
   E.dirty = true;
 }, { passive: false });
 
+// ---------- dedos ----------
+const spot = (t) => { const r = cv.getBoundingClientRect(); return { x: t.clientX - r.left, y: t.clientY - r.top }; };
+const spread = (ts) => Math.max(20, Math.abs(ts[0].clientX - ts[1].clientX));
+// Con el dedo se busca la ficha más cercana, con más margen que con el mouse
+function noteNear(x, y) {
+  const l = laneOf(y), far = (n) => Math.max(0, xOf(n.b) - x, x - xOf(n.b + n.d));
+  return E.chart.notes.filter((n) => n.l === l && far(n) <= 16).sort((a, b) => far(a) - far(b))[0];
+}
+cv.addEventListener('touchstart', (e) => {
+  e.preventDefault(); // así el navegador no repite el toque como clic de mouse
+  if (e.touches.length === 2) {
+    if (E.touch?.moves) E.touch.moves.forEach((s) => { s.n.b = s.b; s.n.l = s.l; });
+    const mid = (spot(e.touches[0]).x + spot(e.touches[1]).x) / 2;
+    E.touch = { zoom: spread(e.touches), ppb: E.ppb, b: bOf(mid) }; E.dirty = true; return;
+  }
+  if (e.touches.length > 2) return;
+  const { x, y } = spot(e.touches[0]);
+  E.touch = { x, y, view: E.view, moved: false, ruler: y < RULER, hit: y < RULER ? null : noteNear(x, y), before: snapshot(), moves: null };
+}, { passive: false });
+cv.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const t = E.touch; if (!t) return;
+  if (t.zoom) {
+    if (e.touches.length < 2) return;
+    const mid = (spot(e.touches[0]).x + spot(e.touches[1]).x) / 2;
+    E.ppb = Math.max(20, Math.min(400, t.ppb * spread(e.touches) / t.zoom)); E.view = Math.max(-1, t.b - mid / E.ppb);
+    E.dirty = true; return;
+  }
+  const { x, y } = spot(e.touches[0]);
+  if (!t.moved && Math.hypot(x - t.x, y - t.y) < 10) return;
+  if (!t.moved && t.hit) {
+    if (!E.sel.has(t.hit)) { if (!E.multi) E.sel.clear(); E.sel.add(t.hit); }
+    t.moves = [...E.sel].map((n) => ({ n, b: n.b, l: n.l }));
+  }
+  t.moved = true;
+  if (t.ruler) { E.head = Math.max(0, T().toSec(bOf(x))); }
+  else if (t.moves) {
+    const db = snapB((x - t.x) / E.ppb), dl = laneOf(y) - laneOf(t.y);
+    for (const s of t.moves) { s.n.b = Math.max(0, s.b + db); s.n.l = Math.max(0, Math.min(LANES - 1, s.l + dl)); }
+  } else if (!E.playing) E.view = Math.max(-1, t.view - (x - t.x) / E.ppb);
+  E.dirty = true;
+}, { passive: false });
+cv.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  const t = E.touch;
+  if (e.touches.length) return;
+  E.touch = null;
+  if (!t || t.zoom) return;
+  if (t.ruler) { E.head = Math.max(0, T().toSec(bOf(spot(e.changedTouches[0]).x))); if (E.playing) { E.playing = false; E.mixer.stop(); play(); } E.dirty = true; return; }
+  if (t.moved) { if (t.moves && t.before !== snapshot()) commit(t.before); return; }
+  if (t.hit) {
+    if (E.multi) { E.sel.has(t.hit) ? E.sel.delete(t.hit) : E.sel.add(t.hit); }
+    else { const was = E.sel.has(t.hit) && E.sel.size === 1; E.sel.clear(); if (!was) E.sel.add(t.hit); }
+    E.dirty = true; return;
+  }
+  const l = laneOf(t.y); if (l < 0 || l >= LANES) return;
+  const n = { b: Math.max(0, snapB(bOf(t.x))), l, d: 0 };
+  E.chart.notes.push(n); if (!E.multi) E.sel.clear(); E.sel.add(n); commit(t.before);
+}, { passive: false });
+cv.addEventListener('touchcancel', () => { if (E.touch?.moves) E.touch.moves.forEach((s) => { s.n.b = s.b; s.n.l = s.l; }); E.touch = null; E.dirty = true; });
+
+// ---------- botones para corregir ----------
+function copySel() {
+  const s = [...E.sel]; if (!s.length) return toast('Primero selecciona fichas');
+  const b0 = Math.min(...s.map((n) => n.b)); E.clip = s.map((n) => ({ b: n.b - b0, l: n.l, d: n.d }));
+  toast(`${s.length} fichas copiadas`);
+}
+function pasteSel() {
+  if (!E.clip.length) return toast('Primero copia fichas');
+  const before = snapshot(), at = snapB(T().toBeat(E.head));
+  const added = E.clip.map((n) => ({ b: at + n.b, l: n.l, d: n.d }));
+  E.chart.notes.push(...added); E.sel = new Set(added);
+  const span = Math.max(...E.clip.map((n) => n.b + n.d)) + E.snap;
+  E.head = T().toSec(at + span); commit(before);
+}
+function delSel() {
+  if (!E.sel.size) return toast('Primero selecciona una ficha');
+  const before = snapshot(); E.chart.notes = E.chart.notes.filter((n) => !E.sel.has(n)); E.sel.clear(); commit(before);
+}
+function growSel(dir) {
+  if (!E.sel.size) return toast('Primero selecciona una ficha');
+  const before = snapshot(); for (const n of E.sel) n.d = Math.max(0, n.d + dir * E.snap);
+  if (before !== snapshot()) commit(before);
+}
+function zoom(f) { const w = cv.clientWidth / 2, b = bOf(w); E.ppb = Math.max(20, Math.min(400, E.ppb * f)); E.view = Math.max(-1, b - w / E.ppb); E.dirty = true; }
+function setMulti(on) { E.multi = on; $('edMulti').classList.toggle('on', on); if (!on) { E.sel.clear(); E.dirty = true; } }
+$('edDel').onclick = delSel; $('edUndo').onclick = undo; $('edRedo').onclick = redo;
+$('edLong').onclick = () => growSel(1); $('edShort').onclick = () => growSel(-1);
+$('edCopy').onclick = copySel; $('edPaste').onclick = pasteSel;
+$('edMulti').onclick = () => setMulti(!E.multi);
+$('edIn').onclick = () => zoom(1.4); $('edOut').onclick = () => zoom(1 / 1.4);
+
+// ---------- grabar tocando ----------
+// Toda la grabación se deshace de una vez. Con «Reemplazar» se borran las fichas viejas por donde va pasando.
+function recDown(k, lane) {
+  if (!E.rec || !E.playing || E.held[k]) return;
+  const n = { b: Math.max(0, snapB(T().toBeat(playTime()))), l: lane, d: 0 };
+  if (!E.take) { E.take = snapshot(); E.takeNotes.clear(); }
+  if ([...E.takeNotes].some((m) => m.b === n.b && m.l === n.l)) return;
+  E.held[k] = { n };
+  E.chart.notes.push(n); E.takeNotes.add(n); E.dirty = true;
+}
+function recUp(k) {
+  const h = E.held[k]; if (!h) return;
+  delete E.held[k];
+  const d = snapB(T().toBeat(playTime())) - h.n.b;
+  h.n.d = d >= Math.max(1, E.snap * 2) ? d : 0;
+  E.dirty = true;
+}
+function endTake() {
+  for (const k of Object.keys(E.held)) recUp(k);
+  if (E.take && E.take !== snapshot()) { E.sel.clear(); commit(E.take); }
+  E.take = null; E.takeNotes.clear();
+}
+for (const b of document.querySelectorAll('#edPads button')) {
+  const l = +b.dataset.lane;
+  b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('on'); if (!E.playing) play(); recDown('p' + l, l); };
+  b.onpointerup = b.onpointercancel = () => { b.classList.remove('on'); recUp('p' + l); };
+  b.oncontextmenu = (e) => e.preventDefault();
+}
+
 // ---------- teclado ----------
 cv.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
@@ -174,36 +338,14 @@ cv.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); E.sel = new Set(E.chart.notes); E.dirty = true; return; }
-  if ((e.ctrlKey || e.metaKey) && k === 'c') {
-    const s = [...E.sel]; if (!s.length) return;
-    const b0 = Math.min(...s.map((n) => n.b)); E.clip = s.map((n) => ({ b: n.b - b0, l: n.l, d: n.d }));
-    toast(`${s.length} fichas copiadas`); return;
-  }
-  if ((e.ctrlKey || e.metaKey) && k === 'v') {
-    if (!E.clip.length) return;
-    const before = snapshot(), at = snapB(T().toBeat(E.head));
-    const added = E.clip.map((n) => ({ b: at + n.b, l: n.l, d: n.d }));
-    E.chart.notes.push(...added); E.sel = new Set(added);
-    const span = Math.max(...E.clip.map((n) => n.b + n.d)) + E.snap;
-    E.head = T().toSec(at + span); commit(before); return;
-  }
-  if (k === 'delete' || k === 'backspace') {
-    if (!E.sel.size) return;
-    const before = snapshot(); E.chart.notes = E.chart.notes.filter((n) => !E.sel.has(n)); E.sel.clear(); commit(before); return;
-  }
-  if (E.rec && E.playing && k in KEYS && !e.repeat) {
-    const n = { b: Math.max(0, snapB(T().toBeat(playTime()))), l: KEYS[k], d: 0 };
-    E.held[k] = { n, before: snapshot() };
-    E.chart.notes.push(n); E.dirty = true;
-  }
+  // copiar, pegar y borrar: el mismo código que usan los botones
+  if ((e.ctrlKey || e.metaKey) && k === 'c') { copySel(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'v') { pasteSel(); return; }
+  if (k === 'delete' || k === 'backspace') { if (E.sel.size) delSel(); return; }
+  if (k in KEYS && !e.repeat) recDown(k, KEYS[k]);
 });
 cv.addEventListener('keyup', (e) => {
-  const k = e.key.toLowerCase(), h = E.held[k];
-  if (!h) return;
-  delete E.held[k];
-  const d = snapB(T().toBeat(playTime())) - h.n.b;
-  h.n.d = d >= Math.max(1, E.snap * 2) ? d : 0;
-  commit(h.before);
+  recUp(e.key.toLowerCase());
 });
 
 // ---------- reproducción ----------
@@ -220,10 +362,11 @@ function play() {
 }
 function stop() {
   if (!E.playing) return;
+  endTake();
   E.head = playTime(); E.playing = false; E.mixer.stop();
   $('edPlay').textContent = 'Reproducir';
 }
-$('edPlay').onclick = () => { E.playing ? stop() : play(); cv.focus(); };
+$('edPlay').onclick = () => { E.playing ? stop() : play(); if (!FINGERS) cv.focus(); };
 
 function tic(ac) {
   const o = ac.createOscillator(), g = ac.createGain();
@@ -237,6 +380,10 @@ function frame() {
   if (E.playing) {
     const t = playTime(), tb = T().toBeat(t);
     if (E.tic) { const lb = T().toBeat(E.lastTic); if (E.chart.notes.some((n) => n.b > lb && n.b <= tb)) tic(E.mixer.ac); }
+    if (E.rec && E.take && $('edRepl').checked) {
+      const lb = T().toBeat(E.lastTic) - E.snap / 2, ub = tb - E.snap / 2;
+      E.chart.notes = E.chart.notes.filter((n) => E.takeNotes.has(n) || n.b <= lb || n.b > ub);
+    }
     E.lastTic = t;
     const w = cv.clientWidth / E.ppb;
     if (tb > E.view + w * 0.8 || tb < E.view) E.view = tb - w * 0.2;
@@ -292,12 +439,8 @@ function draw() {
 }
 
 // ---------- acciones ----------
-$('edAuto').onclick = async () => {
-  if (!E.buf) return toast('Carga un audio primero');
-  busy('Armando fichas automáticas…', 0);
-  const an = await analyzeBuffer(E.buf, (f) => { $('busyB').style.width = Math.round(f * 100) + '%'; });
-  unbusy();
-  const before = snapshot();
+async function autoNotes() {
+  const an = await analysis();
   const auto = buildChart(an, E.diff, E.kind);
   if (!E.chart.notes.length || !E.chart.tempo.beats) E.chart.tempo = auto.tempo;
   // las fichas automáticas usan la grilla detectada; si la ficha tenía otro tempo, se convierten por tiempo
@@ -306,7 +449,13 @@ $('edAuto').onclick = async () => {
     const b = snapB(to.toBeat(from.toSec(n.b)));
     return { b, l: n.l, d: n.d ? Math.max(E.snap, snapB(to.toBeat(from.toSec(n.b + n.d))) - b) : 0 };
   });
-  E.sel.clear(); commit(before);
+  E.sel.clear();
+}
+$('edAuto').onclick = async () => {
+  if (!E.buf) return toast('Carga un audio primero');
+  stop();
+  const before = snapshot();
+  await autoNotes(); commit(before);
   toast('Fichas automáticas listas. Corrige lo que no calce.');
 };
 
@@ -327,6 +476,7 @@ async function save(published) {
     { song_id: E.song.id, kind: E.kind, difficulty: E.diff, data: E.chart, published, updated_at: new Date().toISOString() },
     { onConflict: 'song_id,kind,difficulty' }).select('id').single();
   if (error) return toast(error.message);
+  E.saved = full(); E.leave = false;
   E.chartId = data.id; $('edState').textContent = published ? 'publicada' : 'borrador';
   toast(published ? 'Publicada: tus amigos ya la ven' : 'Borrador guardado');
 }
@@ -344,7 +494,7 @@ $('edTest').onclick = async () => {
 // modo local: abrir audio, importar y exportar JSON
 $('edOpenAudio').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  E.buf = await decode(await f.arrayBuffer()); E.peaks = peaks(E.buf);
+  E.buf = await decode(await f.arrayBuffer()); E.peaks = peaks(E.buf); E.an = null;
   if (!E.chart.notes.length) { const an = await analyzeBuffer(E.buf); E.chart.tempo = { bpm: Math.round(an.bpm * 100) / 100, beats: an.beatTimes.map((t) => Math.round(t * 1e4) / 1e4) }; }
   refresh();
 };

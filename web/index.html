@@ -174,12 +174,26 @@
   <div class="edbar">
     <button class="btn small" id="edPlay">Reproducir</button>
     <button class="btn small ghost" id="edRec">Grabar</button>
+    <label class="check"><input type="checkbox" id="edRepl"> reemplazar al grabar</label>
     <label>Grilla <select id="edSnap"><option value="1">negra</option><option value="0.5">corchea</option><option value="0.25" selected>semicorchea</option></select></label>
     <label class="check"><input type="checkbox" id="edTic" checked> tic en cada ficha</label>
     <label>BPM <input id="edBpm" type="number" step="0.01"></label>
     <label>Inicio (s) <input id="edOff" type="number" step="0.001"></label>
   </div>
   <div class="edwrap"><canvas id="edCv" tabindex="0"></canvas></div>
+  <div id="edPads" class="hide"><button data-lane="0">1</button><button data-lane="1">2</button><button data-lane="2">3</button><button data-lane="3">4</button></div>
+  <div class="edbar">
+    <button class="btn small ghost" id="edUndo">Deshacer</button>
+    <button class="btn small ghost" id="edRedo">Rehacer</button>
+    <button class="btn small ghost" id="edDel">Borrar ficha</button>
+    <button class="btn small ghost" id="edLong">Más larga</button>
+    <button class="btn small ghost" id="edShort">Más corta</button>
+    <button class="btn small ghost" id="edMulti">Elegir varias</button>
+    <button class="btn small ghost" id="edCopy">Copiar</button>
+    <button class="btn small ghost" id="edPaste">Pegar</button>
+    <button class="btn small ghost" id="edOut" aria-label="Alejar">−</button>
+    <button class="btn small ghost" id="edIn" aria-label="Acercar">+</button>
+  </div>
   <p class="note" id="edInfo"></p>
   <div class="edbar">
     <button class="btn small ghost" id="edAuto">Automáticas</button>
@@ -190,7 +204,8 @@
       <label class="btn small ghost" for="edImport">Importar JSON</label><input id="edImport" type="file" accept=".json" class="hide">
       <button class="btn small" id="edExport">Exportar JSON</button></span>
   </div>
-  <p class="note">Clic pone ficha (arrastra = larga) · shift+clic selecciona varias · clic derecho borra · espacio reproduce · ctrl+rueda zoom · Grabar + D F J K mientras suena · ctrl+C / ctrl+V repite patrones.</p>
+  <p class="note forTouch">Toca un espacio vacío para poner una ficha. Toca una ficha para elegirla, o arrástrala para moverla. Arrastra el fondo para avanzar, y usa dos dedos para acercar. Con Grabar pones fichas tocando los 4 botones mientras suena.</p>
+  <p class="note forMouse">Clic pone ficha (arrastra = larga) · shift+clic selecciona varias · clic derecho borra · espacio reproduce · ctrl+rueda zoom · Grabar + D F J K mientras suena · ctrl+C / ctrl+V repite patrones.</p>
 </main>
 
 <!-- Juego -->

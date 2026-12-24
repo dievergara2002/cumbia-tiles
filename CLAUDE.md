@@ -19,7 +19,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Música | Diego sube los temas; quedan en un bucket privado de Supabase, solo para correos invitados. |
 | Servidor | GitHub Pages (app y versiones) + Supabase plan gratis (login, datos, audio, Realtime). |
 | Login | Google + código de 6 dígitos por correo, solo correos de la tabla `members`. |
-| Fichas | Automáticas en el PC (Demucs separa instrumentos, Basic Pitch transcribe, librosa saca pulsos) y corregidas en un editor de línea de tiempo dentro de la app. |
+| Fichas | Automáticas en el PC (Demucs separa instrumentos, Basic Pitch transcribe, librosa saca pulsos) y corregidas en un editor de línea de tiempo dentro de la app (desde v1.2.0 también con los dedos en el celular; si un tema no tiene fichas, el editor parte con las automáticas). |
 | Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. |
 | Reglas | Hay que tocar siempre la ficha más baja primero; tocar en vacío, fuera de orden o dejar pasar una ficha es error. |
 | Tamaño y velocidad | Medidos en un video de Piano Tiles de Diego (v1.1.0): fichas de 1/4 de pantalla y pegadas; la velocidad sale del ritmo del tema, con mínimo y máximo por dificultad (`TILE_H` y `SPEED` en `config.js`). |
@@ -64,10 +64,10 @@ Probado sin servidor real:
 
 Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
-- Probar el login real y el online real entre dos celulares.
+- El login con Google ya funciona. Falta probar el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- `v1.0.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
-- El APK 1.0.0 está armado y firmado (`android/LEEME.md`). Falta probarlo en un celular y quitar la barra de dirección (`assetlinks.json`).
+- `v1.2.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- El APK 1.0.0 está armado y firmado (`android/LEEME.md`). Diego lo probó en su celular y corre bien. Falta quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado
 - Nunca subas `web/.env`, la `service_role` key de Supabase ni la llave del APK (`*.keystore`) ni su contraseña (`android/clave-apk.txt`).
