@@ -81,8 +81,8 @@ function lostLife() {
   }).catch(() => {});
 }
 
-// Barney, para retar al que pone mal la contraseña
-export const barney = () => loadBuffer(vida1).then((buf) => { const s = ctx().createBufferSource(); s.buffer = buf; s.connect(ctx().destination); s.start(); }).catch(() => {});
+// Hasta v1.10.2: Barney, para retar al que ponía mal la contraseña
+// export const barney = () => loadBuffer(vida1).then((buf) => { const s = ctx().createBufferSource(); s.buffer = buf; s.connect(ctx().destination); s.start(); }).catch(() => {});
 
 // ---------- pantalla de juego ----------
 function enterGame({ pausable, reactions }) {

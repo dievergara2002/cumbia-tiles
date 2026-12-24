@@ -4,12 +4,12 @@
 // =====================================================================
 import './styles.css';
 import { APP_VERSION, DIFFS, KINDS, INSTRUMENTS } from './config.js';
-import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, passOk, PASS_MSG, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking, listDuels } from './supa.js';
+import { sb, configured, whoAmI, loginGoogle, enterWithName, lastName, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking, listDuels } from './supa.js';
 import { $, esc, fmt, show, busy, unbusy, toast, settings, saveSettings } from './ui.js';
 import { loadBuffer, decode, ctx } from './audio.js';
 import { analyzeBuffer, buildChart } from './autochart.js';
 import { songLen } from './chart.js';
-import { playLocal, playVersus, playDuo, barney } from './play.js';
+import { playLocal, playVersus, playDuo } from './play.js';
 import { Room, newCode } from './net.js';
 import { mergeDuels } from './duels.js';
 import { goOnline, goOffline, people, setBusy, tell } from './online.js';
@@ -33,6 +33,16 @@ setInterval(checkVersion, 5 * 60e3);
 
 // ---------- login ----------
 $('gLogin').onclick = () => loginGoogle();
+$('lName').value = lastName();
+$('nameForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $('lName').value.trim();
+  if (name.length < 2) return toast('Escribe un nombre de al menos 2 letras');
+  busy('Entrando…', 0.4);
+  try { await enterWithName(name); } catch (err) { unbusy(); return toast(err.message, 4000); }
+  route();
+};
+/* Hasta v1.10.2, con contraseña:
 async function enterName(create) {
   const name = $('lName').value.trim(), pass = $('lPass').value;
   if (name.length < 2) return toast('Escribe un nombre de al menos 2 letras');
@@ -47,6 +57,7 @@ async function enterName(create) {
 }
 $('nameForm').onsubmit = (e) => { e.preventDefault(); enterName(false); };
 $('nameNew').onclick = () => enterName(true);
+*/
 
 // Mientras espera que lo acepten, pregunta solo cada 8 segundos
 let waitTimer = 0;
@@ -92,6 +103,7 @@ async function route() {
   try { S.me = await whoAmI(); } catch (e) { S.me = null; }
   unbusy();
   if (!S.me) return show('login');
+  if (S.me.gone) { await logout(); show('login'); return toast('Esta cuenta ya no está en este celular. Toca «Entrar» para pedirla de nuevo', 6000); }
   if (!S.me.role && S.me.request) return waitForOk(S.me.request);
   if (!S.me.role) { $('notInvited').textContent = S.me.email; return show('noMember'); }
   if (!S.me.nickname) return show('nickname');

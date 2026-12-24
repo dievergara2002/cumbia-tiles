@@ -47,12 +47,10 @@
   <section class="box">
     <form id="nameForm">
       <input id="lName" maxlength="16" autocomplete="username" autocapitalize="off" placeholder="tu nombre en el juego">
-      <input id="lPass" type="password" maxlength="120" autocomplete="current-password" placeholder="contraseña">
-      <p class="center"><strong>Tienes que elegir una contraseña de 3 o de 74 caracteres.</strong></p>
       <button class="btn wide" type="submit">Entrar</button>
-      <button class="btn ghost wide" type="button" id="nameNew">Crear cuenta nueva</button>
+      <!-- Hasta v1.10.2: contraseña de 3 o de 74 caracteres y botón «Crear cuenta nueva» -->
     </form>
-    <p class="note center">Si es tu primera vez, inventa un nombre y una contraseña y toca «Crear cuenta nueva».</p>
+    <p class="note center">Si es tu primera vez, inventa tu nombre: el administrador te acepta y tu cuenta queda guardada en este celular.</p>
     <button class="btn small ghost wide" id="gLogin">Soy el administrador: entrar con Google</button>
     <!-- Antes: código por correo (ahora los amigos entran con nombre y contraseña)
     <p class="note center">o con un código por correo</p>
@@ -198,7 +196,7 @@
     <div class="head"><h2>Quieren entrar</h2><button class="btn small" id="aPush">Avisarme en este celular</button></div>
     <ul id="aRequests" class="list"></ul>
     <h2>Invitados</h2>
-    <p class="note">Tus amigos crean su cuenta solos con un nombre y una contraseña. El correo es solo para quien entre con Google.</p>
+    <p class="note">Tus amigos entran solo con su nombre y la cuenta queda guardada en su celular. Si cambian de celular, lo piden de nuevo con el mismo nombre. El correo es solo para quien entre con Google.</p>
     <div class="row"><input id="aEmail" type="email" placeholder="correo@gmail.com"><button class="btn" id="aAddMember">Invitar</button></div>
     <ul id="aMembers" class="list"></ul>
   </section>

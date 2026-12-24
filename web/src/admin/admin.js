@@ -2,7 +2,7 @@
 // Panel de administrador (solo aparece si tu correo tiene rol admin).
 // Temas · Invitados · Versiones. El editor de fichas está en editor.js.
 // =====================================================================
-import { sb, audioUrl, cuentas, isNameEmail, passOk, PASS_MSG } from '../supa.js';
+import { sb, audioUrl, cuentas, isNameEmail, emailSlug } from '../supa.js';
 import { APP_VERSION, KINDS, DIFFS } from '../config.js';
 import { $, esc, fmt, show, busy, unbusy, toast } from '../ui.js';
 import { validate, songLen } from '../chart.js';
@@ -189,12 +189,14 @@ async function renderMembers() {
   ]);
   if (error || e2) return toast((error || e2).message);
   const nameOf = (email) => reqs.find((r) => r.email === email)?.name || email;
-  $('aRequests').innerHTML = reqs.filter((r) => r.status !== 'accepted').sort((a, b) => (a.status > b.status) - (a.status < b.status)).map((r) => `<li class="arow"><div><strong>${esc(r.name)}</strong> <small>${r.status === 'pending' ? new Date(r.created_at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : 'rechazado'}</small></div>
+  // mismo nombre que un jugador aceptado: es él desde otro celular (o alguien que se hace pasar por él)
+  const twin = (r) => reqs.some((o) => o.status === 'accepted' && o.user_id !== r.user_id && emailSlug(o.email) === emailSlug(r.email));
+  $('aRequests').innerHTML = reqs.filter((r) => r.status !== 'accepted').sort((a, b) => (a.status > b.status) - (a.status < b.status)).map((r) => `<li class="arow"><div><strong>${esc(r.name)}</strong> <small>${r.status === 'pending' ? new Date(r.created_at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : 'rechazado'}</small>${twin(r) ? '<br><small>Ya hay un jugador con este nombre. Si lo aceptas, su cuenta y sus puntos pasan a este celular y sale del anterior. Pregúntale antes si es él.</small>' : ''}</div>
     <div class="acts"><button class="btn small" data-ok="${r.user_id}">Aceptar</button>${r.status === 'pending' ? `<button class="btn small ghost" data-no="${r.user_id}">Rechazar</button>` : ''}</div></li>`).join('')
     || '<li class="note">Nadie está esperando.</li>';
   pushState();
   $('aMembers').innerHTML = data.map((m) => `<li class="arow"><div><strong>${esc(nameOf(m.email))}</strong> <small>${m.role === 'admin' ? 'administrador' : 'jugador'}</small></div>
-    ${m.role === 'admin' ? '' : `<div class="acts">${isNameEmail(m.email) ? `<button class="btn small ghost" data-pass="${esc(m.email)}">Clave nueva</button>` : ''}<button class="btn small ghost" data-rm="${esc(m.email)}">Quitar</button></div>`}</li>`).join('');
+    ${m.role === 'admin' ? '' : `<div class="acts"><button class="btn small ghost" data-rm="${esc(m.email)}">Quitar</button></div>`}</li>`).join('');
 }
 $('aAddMember').onclick = async () => {
   const email = $('aEmail').value.trim().toLowerCase();
@@ -204,6 +206,7 @@ $('aAddMember').onclick = async () => {
   $('aEmail').value = ''; renderMembers();
 };
 $('aMembers').onclick = async (e) => {
+  /* Hasta v1.10.2, botón «Clave nueva»:
   const p = e.target.closest('[data-pass]');
   if (p) {
     const password = (prompt(`Contraseña nueva para este jugador (3 caracteres o 74). Después se la pasas tú.`) || '').trim();
@@ -212,6 +215,7 @@ $('aMembers').onclick = async (e) => {
     try { await cuentas('clave', { email: p.dataset.pass, password }); toast('Contraseña cambiada'); } catch (err) { toast(err.message, 4000); }
     return;
   }
+  */
   const b = e.target.closest('[data-rm]'); if (!b) return;
   if (isNameEmail(b.dataset.rm)) {
     // cuenta con nombre: queda como rechazada, por si después la quieres aceptar de nuevo

@@ -213,7 +213,7 @@ create policy rooms_read on realtime.messages for select to authenticated
 create policy rooms_write on realtime.messages for insert to authenticated
   with check (public.is_member());
 
--- ---------- Cuentas con nombre y contraseña ----------
+-- ---------- Cuentas con nombre ----------
 -- La función supabase/functions/cuentas crea la cuenta (sin correo) y queda esperando que el admin la acepte.
 create table if not exists public.join_requests (
   user_id     uuid primary key references auth.users (id) on delete cascade,
@@ -229,7 +229,7 @@ create policy requests_select on public.join_requests for select to authenticate
 -- Aceptar o rechazar en un solo paso (solo el admin)
 create or replace function public.answer_request(p_user uuid, p_ok boolean) returns void
 language plpgsql security definer set search_path = '' as $$
-declare v_email text;
+declare v_email text; v_old record;
 begin
   if not public.is_admin() then raise exception 'Solo el administrador puede aceptar jugadores'; end if;
   update public.join_requests set status = case when p_ok then 'accepted' else 'rejected' end
@@ -237,6 +237,18 @@ begin
   if v_email is null then raise exception 'Esa solicitud ya no existe'; end if;
   if p_ok then
     insert into public.members (email, role) values (v_email, 'player') on conflict (email) do nothing;
+    -- Mismo nombre que otra cuenta aceptada: es el jugador desde otro celular. Se le pasan sus puntos y se borra
+    -- la cuenta anterior. El nombre va antes del punto en el correo inventado (juan.1a2b3c4d@...).
+    for v_old in select user_id, email from public.join_requests
+      where status = 'accepted' and user_id <> p_user
+        and split_part(split_part(email, '@', 1), '.', 1) = split_part(split_part(v_email, '@', 1), '.', 1)
+    loop
+      update public.scores set user_id = p_user where user_id = v_old.user_id;
+      update public.duels set user_id = p_user where user_id = v_old.user_id;
+      update public.duels set foe_id = p_user where foe_id = v_old.user_id;
+      delete from public.members where email = v_old.email and role = 'player';
+      delete from auth.users where id = v_old.user_id;
+    end loop;
   else
     delete from public.members where email = v_email and role = 'player';
   end if;

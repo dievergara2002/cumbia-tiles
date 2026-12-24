@@ -27,11 +27,16 @@ export function verifyEmailCode(email, token) {
   return sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: 'email' });
 }
 
-// Cuentas con nombre y contraseña. Supabase pide un correo por dentro, así que se inventa uno a partir del
-// nombre (tiene que dar lo mismo que `slug` en supabase/functions/cuentas/index.ts).
+// Cuentas solo con nombre (desde v1.11.0, sin contraseña: pedido de Diego). La cuenta queda amarrada al celular con
+// una clave larga al azar que nadie ve. Supabase pide un correo por dentro, así que se inventa uno a partir del
+// nombre (`slug` tiene que dar lo mismo que en supabase/functions/cuentas/index.ts) más un código del celular.
 const NAME_DOMAIN = '@jugador.cumbia-tiles.invalid';
 export const isNameEmail = (email) => email.endsWith(NAME_DOMAIN);
-const nameToEmail = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + NAME_DOMAIN;
+const slug = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// «juan.1a2b3c4d@...» → «juan»: sirve para saber si dos cuentas son del mismo nombre
+export const emailSlug = (email) => email.split('@')[0].split('.')[0];
+/* Hasta v1.10.2 (nombre y contraseña):
+const nameToEmail = (name) => slug(name) + NAME_DOMAIN;
 // Talla de Diego: la contraseña es de 3 caracteres o de 74, nada entremedio.
 // Supabase exige entre 6 y 72, así que se manda con un prefijo, y la de 74 va resumida (SHA-256).
 export const passOk = (p) => p.length === 3 || p.length === 74;
@@ -41,16 +46,40 @@ async function fullPass(p) {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p));
   return 'ct-' + [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+*/
 export async function cuentas(accion, datos = {}) {
-  if (datos.password) datos = { ...datos, password: await fullPass(datos.password) };
+  // if (datos.password) datos = { ...datos, password: await fullPass(datos.password) };
   const { data, error } = await sb.functions.invoke('cuentas', { body: { accion, ...datos } });
   if (error) throw new Error('No hay conexión con el servidor. Prueba de nuevo');
   if (data.error) throw new Error(data.error);
   return data;
 }
+/* Hasta v1.10.2:
 export async function loginName(name, password) {
   const { error } = await sb.auth.signInWithPassword({ email: nameToEmail(name), password: await fullPass(password) });
   if (error) throw new Error(error.code === 'invalid_credentials' ? 'Nombre o contraseña incorrectos' : 'No se pudo entrar. Prueba de nuevo');
+}
+*/
+// Cuentas de este celular: { last: nombre, list: { slug: { id, key } } }
+const ACC = 'ct-cuentas';
+const myAccounts = () => { try { return JSON.parse(localStorage.getItem(ACC)) || { list: {} }; } catch (e) { return { list: {} }; } };
+export const lastName = () => myAccounts().last || '';
+const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+// Entra con el nombre. Si este celular no tiene esa cuenta, la crea y queda esperando que el admin la acepte.
+export async function enterWithName(name) {
+  const all = myAccounts(), s = slug(name), old = all.list[s], acc = old || { id: hex(4), key: hex(32) };
+  const password = 'ct-' + acc.key;
+  const login = () => sb.auth.signInWithPassword({ email: `${s}.${acc.id}${NAME_DOMAIN}`, password });
+  if (old) {
+    const { error } = await login();
+    if (error && error.code !== 'invalid_credentials') throw new Error('No se pudo entrar. Prueba de nuevo');
+    if (!error) { localStorage.setItem(ACC, JSON.stringify({ ...all, last: name })); return; }
+  }
+  // se guarda antes de crearla: si se corta internet justo ahí, al reintentar es la misma cuenta
+  localStorage.setItem(ACC, JSON.stringify({ last: name, list: { ...all.list, [s]: acc } }));
+  await cuentas('crear', { name, password, id: acc.id });
+  const { error } = await login();
+  if (error) throw new Error('No se pudo entrar. Prueba de nuevo');
 }
 
 export const logout = () => sb.auth.signOut();
@@ -61,13 +90,14 @@ export async function whoAmI() {
   if (!session) return null;
   const user = session.user;
   const email = (user.email || '').toLowerCase();
-  const [{ data: m }, { data: p }] = await Promise.all([
+  const [{ data: m, error: e1 }, { data: p }] = await Promise.all([
     sb.from('members').select('role').eq('email', email).maybeSingle(),
     sb.from('profiles').select('nickname').eq('id', user.id).maybeSingle(),
   ]);
   // sin permiso todavía: ver si tiene una solicitud esperando (o rechazada)
-  const { data: r } = m ? {} : await sb.from('join_requests').select('status, name').eq('user_id', user.id).maybeSingle();
-  return { user, email, role: m?.role || null, nickname: p?.nickname || null, request: r || null };
+  const { data: r, error: e2 } = m ? {} : await sb.from('join_requests').select('status, name').eq('user_id', user.id).maybeSingle();
+  return { user, email, role: m?.role || null, nickname: p?.nickname || null, request: r || null,
+    gone: !m && !r && !e1 && !e2 && isNameEmail(email) }; // la cuenta se pasó a otro celular
 }
 
 export async function saveNickname(id, nickname) {
