@@ -21,7 +21,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Login | Google + código de 6 dígitos por correo, solo correos de la tabla `members`. |
 | Fichas | Automáticas en el PC (Demucs separa instrumentos, Basic Pitch transcribe, librosa saca pulsos) y corregidas en un editor de línea de tiempo dentro de la app (desde v1.2.0 también con los dedos en el celular; si un tema no tiene fichas, el editor parte con las automáticas). |
 | Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. Nunca más de 2 dedos a la vez, siempre (pedido de Diego): con una larga apretada cabe solo una ficha más (`extraFingers` en `chart.js` lo asegura al jugar y `two_fingers` en el programa del PC). |
-| Duración de las fichas | Por figura musical: semicorchea y corchea = toque; negra = 1 pulso apretada, blanca = 2, redonda = 4. |
+| Duración de las fichas | Por figura musical: semicorchea y corchea = toque; negra = 1 pulso apretada, blanca = 2, redonda = 4. Los puntos de una larga suben mientras se aprieta y llegan al máximo justo al final; soltar antes deja lo juntado. |
 | Reglas | Hay que tocar siempre la ficha más baja primero; tocar en vacío, fuera de orden o dejar pasar una ficha es error. |
 | Tamaño y velocidad | Medidos en un video de Piano Tiles de Diego (v1.1.0): fichas de 1/4 de pantalla y pegadas; la velocidad sale del ritmo del tema, con mínimo y máximo por dificultad (`TILE_H` y `SPEED` en `config.js`). |
 | Versus online | Supervivencia: el tema se repite (vuelta 1 Tranqui, 2 Movida, 3+ Ultra villera), cada 15 s sube 8 % la velocidad hasta 2,2×, pierde el primero en llegar a 10 errores. |
@@ -35,7 +35,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | --- | --- |
 | `web/src/engine.js` | Motor del juego (canvas, toques, reglas, puntaje). No sabe de audio ni de red. |
 | `web/src/chart.js` | Formato de fichas v1 (pulsos, carril, duración) y validación. |
-| `web/src/autochart.js` | Fichas automáticas en el celular cuando un tema aún no tiene fichas hechas en el PC: caen en los golpes fuertes y en el patrón que se repite (con preferencia por el de cumbia), los sonidos largos salen como fichas largas, el carril sigue la melodía y las partes repetidas usan las mismas fichas. |
+| `web/src/autochart.js` | Fichas automáticas en el celular cuando un tema aún no tiene fichas hechas en el PC: caen en los golpes fuertes y en el patrón que se repite (con preferencia por el de cumbia), los sonidos largos salen como fichas largas, el carril sigue la melodía y las partes repetidas usan las mismas fichas. Sigue los cambios de velocidad de los enganchados. Se ajustó con un tema instrumental real (v1.6.0). |
 | `web/src/audio.js` | Mezclador por pistas y caché de audio en el celular (Cache Storage). |
 | `web/src/play.js` | Partidas: solo, batalla en un celu, versus online, dúo online. |
 | `web/src/net.js` | Salas con Supabase Realtime (canales privados, presencia, sincronización de reloj). |
@@ -68,7 +68,7 @@ Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - El login con Google ya funciona. Falta probar el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- `v1.5.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- `v1.6.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
 - El APK 1.0.0 está armado y firmado (`android/LEEME.md`). Diego lo probó en su celular y corre bien. Falta quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado

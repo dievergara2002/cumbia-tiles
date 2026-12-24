@@ -7,7 +7,8 @@
 //  - Siempre hay que tocar primero la ficha más baja. En un acorde, las
 //    dos fichas cuentan como la más baja y se tocan juntas.
 //  - Tocar en vacío, tocar fuera de orden o dejar pasar una ficha = error.
-//  - Las fichas largas se mantienen apretadas hasta el final.
+//  - Las fichas largas se mantienen apretadas hasta el final. Los puntos van subiendo mientras se aprieta,
+//    llegan al máximo justo cuando termina la ficha y ahí se detienen. Si sueltas antes, te quedas con lo juntado.
 // =====================================================================
 import { COL, LANES, TILE_H, HIT_Y } from './config.js';
 import { rowGap } from './chart.js';
@@ -56,7 +57,7 @@ export class Game {
     }
     for (const p of this.players) {
       // for (const n of list) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0 });
-      for (const [i, n] of list.entries()) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0, gap: gaps[i] });
+      for (const [i, n] of list.entries()) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0, gap: gaps[i], paid: 0, pts: 0 });
     }
   }
 
@@ -152,10 +153,20 @@ export class Game {
     this.o.onEvent({ type: 'hit', p, lane, note: target, judge: base });
   }
 
+  // Suma los puntos de una ficha larga hasta donde va (prog de 0 a 1). Cada pedazo vale según el combo de ese momento.
+  #payHold(p, n, prog) {
+    const before = Math.round(n.pts);
+    n.pts += n.dur * 25 * Math.max(0, prog - n.paid) * this.#mult(p);
+    n.paid = Math.max(n.paid, prog);
+    p.score += Math.round(n.pts) - before;
+  }
+
   #endHold(p, n, prog) {
     n.held = Math.max(0.01, prog); p.resolved++;
-    p.score += Math.round(n.dur * 25 * prog * this.#mult(p));
-    if (prog >= 0.9) this.#pop(p, '¡AGUANTE!', n.lane, COL.yel);
+    // p.score += Math.round(n.dur * 25 * prog * this.#mult(p));  (antes se pagaba todo junto al soltar)
+    this.#payHold(p, n, prog);
+    const got = '+' + Math.round(n.pts);
+    this.#pop(p, prog >= 1 ? '¡AGUANTE! ' + got : got, n.lane, prog >= 1 ? COL.yel : '#fff');
     this.o.onEvent({ type: 'holdEnd', p, note: n, prog });
   }
 
@@ -166,7 +177,8 @@ export class Game {
       if (!n) continue;
       p.holds.delete(pid);
       const prog = Math.min(1, Math.max(0, (this.now - n.t) / n.dur));
-      this.#endHold(p, n, prog >= 0.9 ? 1 : prog);
+      // this.#endHold(p, n, prog >= 0.9 ? 1 : prog);  (antes soltar al 90 % valía como completa)
+      this.#endHold(p, n, prog);
     }
   }
 
@@ -185,7 +197,10 @@ export class Game {
     const now = this.now;
     for (const p of this.players) {
       if (!p.alive) continue;
-      for (const [pid, n] of p.holds) if (now >= n.t + n.dur) { p.holds.delete(pid); this.#endHold(p, n, 1); }
+      for (const [pid, n] of p.holds) {
+        if (now >= n.t + n.dur) { p.holds.delete(pid); this.#endHold(p, n, 1); }
+        else this.#payHold(p, n, Math.max(0, (now - n.t) / n.dur));
+      }
       const late = this.#late(p);
       for (let i = p.first; i < p.notes.length; i++) {
         const n = p.notes[i];
@@ -269,6 +284,7 @@ export class Game {
           const fillTop = n.st === 1 ? Math.max(top, Math.min(yB - th, r.hitY - th)) : yB - th;
           c.fillStyle = p.color; this.#rrect(x, fillTop, tw, yB - fillTop, 7); c.fill();
           if (n.st === 1) { c.fillStyle = 'rgba(255,255,255,.35)'; this.#rrect(x, fillTop, tw, Math.min(th, yB - fillTop), 7); c.fill(); }
+          if (n.st === 1 && n.pts >= 1) { c.textAlign = 'center'; c.textBaseline = 'middle'; this.#text('+' + Math.round(n.pts), x + tw / 2, fillTop - 14, Math.min(20, lw * 0.22), COL.yel); }
         }
         c.globalAlpha = 1;
         continue;

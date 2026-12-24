@@ -114,3 +114,21 @@ test('nunca más de 2 dedos: con una larga apretada cabe solo una ficha más', (
   assert.equal(toPlayNotes(bueno).length, 3);
   assert.deepEqual(validate(bueno), []);
 });
+
+test('fichas automáticas: siguen el cambio de velocidad de un enganchado y suben con la dificultad', async () => {
+  const sr = 22050, partes = [[86, 48], [104, 60]], pulsos = [];
+  let t = 0.5; for (const [bpm, n] of partes) { for (let b = 0; b < n; b++) pulsos.push([t + b * 60 / bpm, 60 / bpm]); t += n * 60 / bpm; }
+  const x = new Float32Array(Math.ceil(sr * (t + 1)));
+  let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const add = (at, len, fn) => { const i0 = Math.round(at * sr); for (let i = 0; i < len * sr && i0 + i < x.length; i++) x[i0 + i] += fn(i / sr); };
+  pulsos.forEach(([at, spb], b) => {
+    add(at, 0.2, (q) => 0.4 * Math.sin(2 * Math.PI * 60 * q) * Math.exp(-q * 18));
+    for (const o of [0.5, 0.75]) add(at + o * spb, 0.06, (q) => 0.12 * rnd() * Math.exp(-q * 50));
+    for (const o of [0, 0.5]) add(at + o * spb, 0.2, (q) => 0.12 * Math.min(1, q / 0.01) * Math.sin(2 * Math.PI * [440, 523, 587, 659][(b * 2 + o * 2) % 4] * q) * Math.exp(-q * 12));
+  });
+  const an = await analyze([x], sr);
+  const bien = pulsos.filter(([at]) => an.beatTimes.some((v) => Math.abs(v - at) < 0.05)).length;
+  assert.ok(bien > pulsos.length * 0.9, `pulsos bien: ${bien} de ${pulsos.length}`);
+  const cuantas = [0, 1, 2].map((d) => { const c = buildChart(an, d); assert.deepEqual(validate(c), []); return c.notes.length; });
+  assert.ok(cuantas[0] < cuantas[1] && cuantas[1] < cuantas[2], cuantas.join(' '));
+});
