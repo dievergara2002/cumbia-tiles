@@ -2,7 +2,7 @@
 // Panel de administrador (solo aparece si tu correo tiene rol admin).
 // Temas · Invitados · Versiones. El editor de fichas está en editor.js.
 // =====================================================================
-import { sb, cuentas, isNameEmail, passOk, PASS_MSG } from '../supa.js';
+import { sb, audioUrl, cuentas, isNameEmail, passOk, PASS_MSG } from '../supa.js';
 import { APP_VERSION, KINDS, DIFFS } from '../config.js';
 import { $, esc, fmt, show, busy, unbusy, toast } from '../ui.js';
 import { validate, songLen } from '../chart.js';
@@ -35,6 +35,7 @@ async function renderSongs() {
     }).join(' ');
     return `<li class="arow"><div><strong>${esc(s.title)}</strong> <small>${esc(s.artist || '')} · ${s.duration ? fmt(songLen(s)) + (s.cut ? ' (recortada)' : '') : ''}</small><div>${chips}</div></div>
       <div class="acts"><button class="btn small" data-edit="${s.id}">Editar fichas</button>
+      <button class="btn small ghost" data-short="${s.id}">Acortar</button>
       <button class="btn small ghost" data-name="${s.id}">Cambiar nombre</button>
       <button class="btn small ghost" data-pub="${s.id}">${s.published ? 'Ocultar' : 'Publicar'}</button>
       <button class="btn small ghost" data-del="${s.id}">Borrar</button></div></li>`;
@@ -43,11 +44,12 @@ async function renderSongs() {
 }
 $('aSongs').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  const song = ctx.songs.find((s) => s.id === (b.dataset.edit || b.dataset.name || b.dataset.pub || b.dataset.del));
+  const song = ctx.songs.find((s) => s.id === (b.dataset.edit || b.dataset.short || b.dataset.name || b.dataset.pub || b.dataset.del));
   if (b.dataset.edit) {
     const { openEditor } = await import('./editor.js');
     openEditor({ song, back: () => { show('admin'); tab('songs'); } });
   }
+  if (b.dataset.short) openCut(song);
   if (b.dataset.name) {
     const title = (prompt('Nombre de la canción', song.title) || '').trim();
     if (!title || title === song.title) return;
@@ -66,6 +68,54 @@ $('aSongs').onclick = async (e) => {
     const { error } = await sb.from('songs').delete().eq('id', song.id);
     if (error) toast(error.message); else renderSongs();
   }
+};
+
+// ---------- acortar ----------
+// Lo mismo que «Acortar canción» del editor (songs.cut), pero sin cargar el audio completo ni las fichas: así
+// también anda rápido con los enganchados de 13 minutos.
+const C = { song: null, a: 0, b: 0, dur: 0, au: null, stopAt: 0 };
+const MIN_CUT = 10; // segundos
+function drawCut() {
+  $('cutA').value = C.a; $('cutB').value = C.b;
+  $('cutTA').textContent = fmt(C.a); $('cutTB').textContent = fmt(C.b);
+  $('cutLen').innerHTML = `La partida va a durar <strong>${fmt(C.b - C.a)}</strong> de ${fmt(C.dur)}`;
+}
+// Mueve el inicio o el final; el otro no se mueve, y entre los dos quedan al menos MIN_CUT segundos
+function moveCut(side, t) {
+  if (side === 'a') C.a = Math.max(0, Math.min(C.b - MIN_CUT, t));
+  else C.b = Math.min(C.dur, Math.max(C.a + MIN_CUT, t));
+  drawCut();
+}
+async function openCut(song) {
+  Object.assign(C, { song, dur: song.duration || 0, a: song.cut?.a || 0, b: song.cut?.b ?? song.duration ?? 0, au: new Audio(), stopAt: 0 });
+  if (C.dur < MIN_CUT * 2) return toast('Esta canción es muy corta para acortarla');
+  for (const id of ['cutA', 'cutB']) $(id).max = C.dur;
+  $('cutTitle').textContent = song.title;
+  drawCut(); $('cutBox').classList.remove('hide');
+  const au = C.au;
+  au.ontimeupdate = () => { if (C.stopAt && au.currentTime >= C.stopAt) hush(); };
+  try { au.src = await audioUrl(song.mix_path); } catch (e) { /* sin audio igual se puede acortar */ }
+}
+function hush() { C.au?.pause(); C.stopAt = 0; for (const b of document.querySelectorAll('[data-hear]')) b.textContent = 'Escuchar'; }
+function closeCut() { hush(); C.au.removeAttribute('src'); C.au = null; $('cutBox').classList.add('hide'); }
+for (const [id, side] of [['cutA', 'a'], ['cutB', 'b']]) $(id).oninput = () => { hush(); moveCut(side, +$(id).value); };
+$('cutBox').onclick = (e) => {
+  const d = e.target.closest('button')?.dataset; if (!d) return;
+  if (d.cut) { hush(); moveCut(d.cut, C[d.cut] + +d.by); }
+  if (d.len !== undefined) { hush(); if (+d.len) moveCut('b', C.a + +d.len); else { C.a = 0; C.b = C.dur; drawCut(); } }
+  if (d.hear) { // el inicio suena desde ahí; el final, los 6 segundos de antes y se corta donde se va a cortar
+    const was = C.stopAt && e.target.textContent === 'Parar'; hush(); if (was) return;
+    C.au.currentTime = d.hear === 'a' ? C.a : Math.max(C.a, C.b - 6);
+    C.stopAt = d.hear === 'a' ? C.a + 8 : C.b; e.target.textContent = 'Parar';
+    C.au.play().catch(() => { hush(); toast('No se pudo escuchar la canción'); });
+  }
+};
+$('cutNo').onclick = closeCut;
+$('cutSave').onclick = async () => {
+  const all = C.a <= 0 && C.b >= C.dur, cut = all ? null : { a: Math.round(C.a * 1000) / 1000, b: Math.round(C.b * 1000) / 1000 };
+  const { data, error } = await sb.from('songs').update({ cut }).eq('id', C.song.id).select('id');
+  if (error || !data?.length) return toast('No se pudo guardar: ' + (error?.message || 'no tienes permiso'));
+  closeCut(); toast(all ? 'La canción va completa' : `Listo, ahora dura ${fmt(cut.b - cut.a)}`); renderSongs();
 };
 
 const slugify = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);

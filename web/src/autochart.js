@@ -218,12 +218,28 @@ export async function analyze(chans, sr, onProg){
   // relación graves/total para mandar golpes graves a la izquierda
   var fl=[]; for (f=0;f<F;f++) if (flux[f]>0) fl.push(fLo[f]/flux[f]);
   var medLR=median(fl)||1e-3;
+  // Dónde caen de verdad las 3 semicorcheas de cada pulso. En la cumbia no van parejas: el güiro y el teclado se
+  // adelantan (en un tema real caían en 0,42 y 0,71 del pulso, no en 0,5 y 0,75) y las fichas quedaban corridas.
+  // Se mira qué momento del pulso se repite más en los 12 pulsos de cada lado. Va en 1/48 de pulso.
+  var PH=48, phase=new Float32Array(beats.length*PH);
+  for (i=0;i+1<beats.length;i++) for (k=0;k<PH;k++){
+    var x0=beats[i]+(beats[i+1]-beats[i])*k/PH, xi=Math.floor(x0);
+    phase[i*PH+k]=Math.min(4,(od[xi]||0)*(1-x0+xi)+(od[xi+1]||0)*(x0-xi)); // con tope, para que un golpazo no mande solo
+  }
+  var swing=function(i,k,a,b){ // busca entre a y b (en 1/48 de pulso)
+    var mid=k*PH/4, tot=0, best=-1, arg=mid, sum=new Float32Array(PH);
+    for (var q=Math.max(0,i-12);q<=Math.min(beats.length-2,i+12);q++) for (var z=a-1;z<=b+1;z++) sum[z]+=phase[q*PH+z];
+    for (z=a;z<=b;z++){ var v=sum[z-1]+2*sum[z]+sum[z+1]; tot+=v; if (v>best){ best=v; arg=z; } }
+    // en el borde no vale: es la cola del golpe de al lado
+    return best>1.4*tot/(b-a+1) && arg>a && arg<b ? arg : Math.max(a,Math.min(b,mid)); // si no hay un momento claro, queda pareja
+  };
   var grid=[];
   for (i=0;i<beats.length;i++){
     var b0=beats[i], b1=i+1<beats.length?beats[i+1]:b0+period;
+    var s2=swing(i,2,18,30), sws=[0, swing(i,1,6,s2-6), s2, swing(i,3,Math.max(30,s2+7),43)];
     for (k=0;k<4;k++){
       if (i===beats.length-1 && k>0) break;
-      var pos=b0+(b1-b0)*k/4, c=Math.round(pos), mx=0, at=c;
+      var sw=sws[k]/PH, pos=b0+(b1-b0)*sw, /* antes *k/4 */ c=Math.round(pos), mx=0, at=c;
       for (var j2=-2;j2<=2;j2++){ var q2=c+j2; if(q2>=0&&q2<F&&od[q2]>mx){ mx=od[q2]; at=q2; } }
       var lr=flux[at]>0 ? Math.log2((fLo[at]/flux[at]+1e-6)/medLR) : 0;
       // cuánto sube el volumen con este golpe
@@ -231,7 +247,7 @@ export async function analyze(chans, sr, onProg){
       for (j2=1;j2<=4;j2++) if (at-j2>=0) v0=Math.min(v0,vol[at-j2]);
       for (j2=0;j2<=3;j2++) if (at+j2<F) v1=Math.max(v1,vol[at+j2]);
       var ml=melody(ton,tN,tLo,F,at,fps);
-      grid.push({t:tOf(pos), mel:ml.s, pit:ml.p, b:i+k/4, kind:k===0?0:(k===2?1:2), s:mx, lr:lr, up:v0<Infinity?Math.max(0,v1-v0):0, sus:sustain(ton,tN,F,at,fps,ml.k), bp:(b1-b0)/fps});
+      grid.push({t:tOf(pos), mel:ml.s, pit:ml.p, b:i+Math.round(sw*1e4)/1e4, kind:k===0?0:(k===2?1:2), s:mx, lr:lr, up:v0<Infinity?Math.max(0,v1-v0):0, sus:sustain(ton,tN,F,at,fps,ml.k), bp:(b1-b0)/fps});
     }
   }
   var h=2166136261>>>0, mix=function(x){ h^=x&0xffff; h=Math.imul(h,16777619)>>>0; };
@@ -243,13 +259,16 @@ export async function analyze(chans, sr, onProg){
 // perBeat = fichas por pulso que se buscan; sing = cuánto puede crecer si el teclado o la voz tienen más notas;
 // off16 = cuánto se evitan las semicorcheas sueltas, para que las dificultades bajas vayan en pulsos y corcheas;
 // run = cuántas fichas rápidas (a menos de 0,2 s) pueden venir seguidas; minGap = segundos mínimos entre fichas;
-// dbl = qué tan fuerte tiene que ser un golpe para salir doble; hold = pulsos mínimos de una larga;
+// dbl = qué tan fuerte tiene que ser un golpe para salir doble (y dblGap = segundos libres a cada lado); hold = pulsos mínimos de una larga;
 // inHold = segundos entre fichas mientras se mantiene una larga (Infinity = ninguna)
 const DIFF = [
-  { perBeat: 0.95, sing: 1.1, run: 1, off16: 0.6, minGap: 0.30, dbl: 2, hold: 1, inHold: Infinity },
-  { perBeat: 1.65, sing: 1.25, run: 2, off16: 0.1, minGap: 0.14, dbl: 0.97, hold: 1, inHold: 0.45 },
-  { perBeat: 3.1, sing: 1.35, run: 8, off16: 0, minGap: 0.125, dbl: 0.92, hold: 1, inHold: 0.35 },
+  { perBeat: 1, sing: 1.1, run: 1, off16: 0.6, minGap: 0.30, dbl: 2, dblGap: 0.25, hold: 1, inHold: Infinity },
+  { perBeat: 2.1, sing: 1.25, run: 3, off16: 0.1, minGap: 0.14, dbl: 0.92, dblGap: 0.25, hold: 1, inHold: 0.4 },
+  { perBeat: 3.9, sing: 1.1, run: 16, off16: 0, minGap: 0.11, dbl: 0.4, dblGap: 0.15, hold: 1, inHold: 0.25 },
 ];
+// Hasta v1.9.1 (Diego pidió más fichas en Villera, algunas más en Movida y Tranqui igual):
+//   { perBeat: 1.65, sing: 1.25, run: 2, off16: 0.1, minGap: 0.14, dbl: 0.97, hold: 1, inHold: 0.45 },
+//   { perBeat: 3.1, sing: 1.35, run: 8, off16: 0, minGap: 0.125, dbl: 0.92, hold: 1, inHold: 0.35 },
 // Hasta v1.5.0 perBeat era 0.95 / 1.8 / 2.7.
 // Antes se elegía por percentil de cada posición (negra, corchea, semicorchea), sin mirar el patrón:
 //   { beat: 0.30, e8: 0.90, e16: 2,    minGap: 0.30,  dbl: 2 },
@@ -283,7 +302,7 @@ function scoreGrid(grid) {
   return grid.map((g, i) => {
     let sum = 0, n = 0;
     for (let r = -REACH; r <= REACH; r++) { const v = s[i + r * P]; if (v !== undefined) { sum += v; n++; } }
-    return { ...g, i, s: s[i], mel: mel[i],
+    return { ...g, i, s: s[i], raw: s[i], mel: mel[i], // raw = lo que suena justo ahí (s después se promedia)
       score: 0.5 * s[i] + 0.5 * (sum / n) + 0.12 * CUMBIA[(i - rot + 4) % 4] + 0.45 * Math.min(1, mel[i]) };
   });
 }
@@ -355,6 +374,73 @@ function wishLanes(bar) {
   }
 }
 
+// Carriles cómodos, con un dedo por lado. Regla de Diego: nunca cruzar los dedos. Si una larga está en el
+// carril 3, no viene nada en el 4 mientras se mantiene ni justo al soltarla (y lo mismo con el 2 y el 1).
+// Se prueban muchos caminos a la vez, anotando con qué dedo se toca cada ficha, y gana el más cómodo:
+//  - lo que pide la melodía (igual que antes: carril cercano a la nota, y para el lado al que va);
+//  - el dedo izquierdo siempre a la izquierda del derecho;
+//  - un mismo dedo no salta de carril en menos de SAME segundos.
+const SAME = 0.2, NEAR = 0.3, AFTER = 0.4; // AFTER = segundos después de soltar una larga en que sigue la regla
+function placeLanes(out, dblThr, D) {
+  const free = () => ({ l: -1, end: -9 });
+  let paths = [{ L: free(), R: free(), held: null, held0: null, prev: -1, prev2: -1, c: 0, up: null, at: null }];
+  let prevT = -9, prevPit = null;
+  out.forEach((g, i) => {
+    const nx = out[i + 1], end = g.d ? g.t + g.d * g.bp : g.t;
+    const dbl = g.kind === 0 && !g.d && g.free && g.s >= dblThr && g.t - prevT >= D.dblGap && (!nx || nx.t - g.t >= D.dblGap);
+    const dir = g.pit !== null && prevPit !== null ? Math.sign(Math.round(g.pit - prevPit)) : 0;
+    const next = new Map();
+    for (const p of paths) {
+      // ¿obliga a cruzarse con una larga que sigue apretada o que se acaba de soltar? (las dos últimas)
+      const crosses = (l) => [p.held, p.held0].some((h) => h && g.t < h.end + AFTER && ((h.l === 1 && l === 0) || (h.l === 2 && l === 3)));
+      // dedo = 0 izquierdo, 1 derecho; devuelve lo que cuesta tocar el carril l con ese dedo
+      const reach = (l, hand) => {
+        const me = hand ? p.R : p.L, other = hand ? p.L : p.R;
+        if (me.end > g.t + 0.001) return Infinity; // está apretando una larga
+        let c = 0;
+        if (me.l !== l && g.t - me.end < SAME) c += 6;
+        if (g.t - other.end < NEAR && (hand ? l <= other.l : l >= other.l)) c += 12;
+        if (crosses(l)) c += 50;
+        if (l === p.prev) c += g.t - prevT < NEAR ? 8 : 3;
+        return c;
+      };
+      const tune = (l) => Math.abs(l - g.wish) + (dir && p.prev >= 0 && Math.sign(l - p.prev) !== dir ? 0.6 : 0) + (l === p.prev2 && g.t - prevT < 0.3 ? 0.3 : 0) + l * 0.01;
+      const add = (c, l, L, R, pair) => {
+        if (c === Infinity) return;
+        const q = { L, R, held: g.d ? { l, end } : p.held, held0: g.d ? p.held : p.held0, prev: l, prev2: p.prev, c: p.c + c, up: p, at: { l, pair } };
+        const key = [L.l, L.end, R.l, R.end, q.held && q.held.end, q.held && q.held.l, q.held0 && q.held0.l, l, p.prev].join();
+        const o = next.get(key); if (!o || q.c < o.c) next.set(key, q);
+      };
+      for (let l = 0; l < 4; l++) {
+        const f = { l, end };
+        if (dbl) { // el compañero del acorde, en la otra mano y lo más lejos posible
+          for (let m = 0; m < 4; m++) {
+            if (m === l) continue;
+            const a = Math.min(l, m), b = Math.max(l, m);
+            // las dos caen juntas: cada dedo solo cuida no saltar rápido ni repetir la ficha anterior
+            const jump = (h, x) => (h.l !== x && g.t - h.end < SAME ? 6 : 0) + (x === p.prev ? 3 : 0);
+            const ban = crosses(a) || crosses(b) ? 50 : 0;
+            add(tune(l) + jump(p.L, a) + jump(p.R, b) + ban + 0.4 * (3 - (b - a)), l, { l: a, end }, { l: b, end }, m);
+          }
+          continue;
+        }
+        // una larga la aprieta el dedo de su lado, y mientras dura lo demás va en la otra mitad
+        if (g.during && (p.held.l < 2) === (l < 2)) continue;
+        for (const hand of g.d ? [l < 2 ? 0 : 1] : [0, 1]) add(tune(l) + reach(l, hand), l, hand ? p.L : f, hand ? f : p.R);
+      }
+    }
+    paths = [...next.values()].sort((a, b) => a.c - b.c).slice(0, 48);
+    prevT = g.t; if (g.pit !== null) prevPit = g.pit;
+  });
+  const notes = [];
+  let p = paths[0];
+  for (let i = out.length - 1; i >= 0; i--, p = p.up) {
+    notes.push({ b: out[i].b, l: p.at.l, d: out[i].d, s: out[i].s });
+    if (p.at.pair !== undefined) notes.push({ b: out[i].b, l: p.at.pair, d: 0, s: out[i].s });
+  }
+  return notes.reverse();
+}
+
 export function buildChart(an, diff, kind = 'solo') {
   const D = DIFF[diff], grid = groupBars(scoreGrid(an.grid)), holds = findHolds(grid, an, D);
   const beatS = grid.filter((g) => g.kind === 0).map((g) => g.s).sort((x, y) => x - y);
@@ -382,7 +468,9 @@ export function buildChart(an, diff, kind = 'solo') {
     let left = Math.round(Math.max(want, Math.min(want * D.sing, sing)) * Math.max(0.6, Math.min(1.25, pw / mid))) - idx.filter((i) => picked[i]).length;
     for (const i of idx.sort((x, y) => rank(y) - rank(x) || x - y)) {
       if (left <= 0) break;
-      if (picked[i] || grid[i].s < floor * Math.max(0.35, Math.min(1, pw / mid)) || !room(i)) continue;
+      const min = floor * Math.max(0.35, Math.min(1, pw / mid));
+      // Todas al ritmo: además del promedio de las partes repetidas, tiene que sonar algo justo en esta ficha
+      if (picked[i] || grid[i].s < min || grid[i].raw < min || !room(i)) continue;
       picked[i] = true; left--;
     }
     wishLanes(grid.slice(k * BAR, (k + 1) * BAR).filter((g) => picked[g.i]));
@@ -400,6 +488,8 @@ export function buildChart(an, diff, kind = 'solo') {
     if (d) hold = { b: g.b, d, g: out[out.length - 1] };
   });
   // Antes el carril salía de un sorteo (rng con an.seed), cuidando solo no repetir carril
+  const notes = placeLanes(out, dblThr, D);
+  /* Hasta v1.9.1 cada ficha elegía su carril mirando solo la anterior, y a veces obligaba a cruzar los dedos:
   const notes = [];
   let prev = -1, prev2 = -1, prevT = -9, prevPit = null;
   for (let i = 0; i < out.length; i++) {
@@ -422,6 +512,7 @@ export function buildChart(an, diff, kind = 'solo') {
     }
     prev2 = prev; prev = lane; prevT = g.t; if (g.pit !== null) prevPit = g.pit;
   }
+  */
   // Antes las largas se ponían al azar en los huecos (gap >= 2 pulsos). Ahora salen de los sonidos largos (findHolds).
   return {
     format: 1, kind, difficulty: diff, auto: true,

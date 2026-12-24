@@ -278,7 +278,8 @@ def reduce_to_chart(events: list[dict], beats: list[float], cfg: dict) -> list[d
         if lanes:
             prev_lane, prev_b, prev_p = lanes[-1], c["b"], evs[-1]["p"]
     # return notes  (antes, sin límite de dedos)
-    return two_fingers(notes)
+    # return two_fingers(notes)  (antes, podía obligar a cruzar los dedos)
+    return no_cross(two_fingers(notes))
 
 
 def two_fingers(notes: list[dict]) -> list[dict]:
@@ -291,6 +292,24 @@ def two_fingers(notes: list[dict]) -> list[dict]:
         busy.append(n["b"] + n["d"] if n["d"] > 0 else n["b"])
         out.append(n)
     return out
+
+
+def no_cross(notes: list[dict]) -> list[dict]:
+    """Nunca cruzar los dedos: con una larga en el carril 3 (l=2) no viene nada en el 4 mientras se mantiene ni
+    hasta medio pulso después de soltarla (y lo mismo con el 2 y el 1). La ficha se corre a la otra mitad."""
+    out: list[dict] = []
+    for n in sorted(notes, key=lambda n: (n["b"], n["l"])):
+        near = [h for h in out if h["d"] > 0 and h["b"] <= n["b"] + 1e-6 and n["b"] < h["b"] + h["d"] + 0.5]
+        bad = lambda l: any((h["l"] == 1 and l == 0) or (h["l"] == 2 and l == 3) for h in near)
+        if bad(n["l"]):
+            busy = {h["l"] for h in out if n["b"] < h["b"] + max(h["d"], 0.001) - 1e-6}
+            free = [l for l in range(LANES) if l not in busy and not bad(l)]
+            if not free:
+                continue
+            last = out[-1]["l"]
+            n = dict(n, l=min(free, key=lambda l: (l == last, abs(l - n["l"]))))
+        out.append(n)
+    return sorted(out, key=lambda n: (n["b"], n["l"]))
 
 
 def solo_events(by_kind: dict[str, list[dict]], beats: list[float]) -> list[dict]:

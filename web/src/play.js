@@ -40,6 +40,10 @@ function beatsOf(chart, duration, loops = 1) {
   return all;
 }
 
+// En la primera vuelta la música va normal y las fichas bajan cada vez más rápido: parten a velocidad 1 y al final
+// (endT) van LAPS.step más rápido. Después se queda ahí, y lo que sube es la música.
+const scroll = (t, endT) => 1 + LAPS.step * Math.min(1, Math.max(0, t) / endT);
+
 const lastEnd = (notes) => notes.reduce((m, n) => Math.max(m, n.t + n.dur), 0);
 
 // ---------- aplausos ----------
@@ -134,7 +138,8 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
   const beats = beatsOf(chart, tracks.mix.duration), beats0 = beats.filter((t) => t <= endT);
   const nextLap = () => {
     laps++; applaud();
-    lapFrom = mixer.lap(lapEnd, lapRate(laps), LAPS.gap);
+    // antes: mixer.lap(lapEnd, lapRate(laps), LAPS.gap)  (la vuelta entera 10 % más rápida, de un salto)
+    lapFrom = mixer.lap(lapEnd, lapRate(laps - 1), LAPS.gap, lapRate(laps), endT);
     game.addNotes(notes.map((n) => ({ ...n, t: n.t + lapFrom })));
     beats.splice(beats.findLastIndex((t) => t <= lapEnd) + 1);
     beats.push(...beats0.map((t) => t + lapFrom));
@@ -144,18 +149,18 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
     // look: LOOK[diff], minGap: MIN_GAP[diff]
     players, notes, look, lives: settings.lives, endT: once ? endT : Infinity,
     endOnDeath: two, // en la batalla, cuando uno pierde se acaba para los dos
-    beats, clock: () => mixer.songTime(),
+    beats, clock: () => mixer.songTime(), speedAt: (t) => scroll(t, endT), shown: (t) => scroll(t, endT) * mixer.rate,
     overlay: once ? null : (c, W, H, now) => {
       const p = game.players[0];
       if (p.alive && now >= lapEnd) nextLap();
       if (!laps) return;
       const put = (txt, x, y, size, col) => { c.font = `${size}px Bungee, Impact, sans-serif`; c.lineJoin = 'round'; c.lineWidth = Math.max(3, size / 8); c.strokeStyle = COL.bg; c.strokeText(txt, x, y); c.fillStyle = col; c.fillText(txt, x, y); };
       c.textBaseline = 'middle'; c.textAlign = 'right';
-      put('x' + lapRate(laps).toFixed(1), W - 64, 32, 14, COL.cyan);
+      // put('x' + lapRate(laps).toFixed(1), W - 64, 32, 14, COL.cyan);  (ahora la dibuja el motor, con `shown`)
       if (now >= lapFrom || !p.alive) return;
       c.textAlign = 'center';
       put(`¡VUELTA ${laps + 1}!`, W / 2, H * 0.4, Math.min(44, W * 0.11), COL.yel);
-      put('MÁS RÁPIDO', W / 2, H * 0.4 + 38, 18, '#fff');
+      put('CADA VEZ MÁS RÁPIDO', W / 2, H * 0.4 + 38, 18, '#fff');
     },
     onEvent: (e) => { if (e.type === 'miss') lostLife(); /* antes: && game.players.every((p) => !p.alive) */ if (e.type === 'dead') mixer.stop(0.6); },
     onEnd: async (g) => {
@@ -303,7 +308,7 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
     players: [{ name: myInst ? `${me.nickname} · ${KINDS[myInst]}` : me.nickname, color: COL.cyan }],
     // look: LOOK[diff], minGap: MIN_GAP[diff]
     notes, look: lookFor(notes, diff), lives, endT, // antes: lives: 1e9, showLives: false
-    beats: beatsOf(chart, mixer.duration), clock: () => mixer.songTime(),
+    beats: beatsOf(chart, mixer.duration), clock: () => mixer.songTime(), speedAt: (t) => scroll(t, endT),
     onEvent: (e) => { if (e.type === 'hit') gate(true); if (e.type === 'miss') { gate(false); lostLife(); }
       if (e.type === 'dead') { mixer.stop(0.6); room.send('dead', { t: e.p.deadAt }); }
     },

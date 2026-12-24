@@ -21,7 +21,7 @@ export class Game {
    * opts: {
    *   players: [{ name, color, rot }], notes: [{t, lane, dur}],
    *   clock: () => segundos, look, lives, endT, beats,
-   *   speedAt: (t) => multiplicador, onEvent: (e) => {}, onEnd: (game) => {},
+   *   speedAt: (t) => multiplicador, shown: (t) => velocidad que se muestra (si no viene, speedAt), onEvent: (e) => {}, onEnd: (game) => {},
    *   overlay: (cx, W, H, now) => {}, showLives: true,
    *   endOnDeath: false  // true = cuando un jugador se queda sin vidas se acaba para todos
    * }
@@ -330,8 +330,8 @@ export class Game {
       c.textAlign = 'left'; this.#text(`ERRORES ${p.errors}/${this.o.lives}`, 12, 32, 14, p.errors >= this.o.lives - 2 ? COL.red : '#fff'); c.textAlign = 'center';
     }
     if (p.name) { c.textAlign = 'left'; this.#text(p.name.toUpperCase(), 12, 58, 13, p.color); c.textAlign = 'center'; }
-    const sm = this.o.speedAt(now);
-    if (sm > 1.001) { c.textAlign = 'right'; this.#text('x' + sm.toFixed(2), w - 64, 32, 14, COL.cyan); c.textAlign = 'center'; }
+    const sm = (this.o.shown || this.o.speedAt)(now); // antes: this.o.speedAt(now)
+    if (sm >= 1.005) { c.textAlign = 'right'; this.#text('x' + sm.toFixed(2), w - 64, 32, 14, COL.cyan); c.textAlign = 'center'; }
     if (now < 0 && now > -1.2 && p.alive) { c.globalAlpha = Math.min(1, -now); this.#text('¡PREPÁRATE!', w / 2, h * 0.45, big * 0.9, COL.yel); c.globalAlpha = 1; }
     if (!p.alive) {
       c.fillStyle = 'rgba(22,8,34,.62)'; c.fillRect(0, 0, w, h);

@@ -80,7 +80,7 @@ export class Mixer {
     this.master.connect(this.ac.destination);
     this.t0 = 0; this.loop = false; this.duration = 0;
     this.lastCt = -1; this.lastPn = 0; this.lastT = -99; this.paused = false;
-    this.offsetMs = 0;
+    this.offsetMs = 0; this.rate = 1;
     this.segs = [];        // cambios de velocidad: desde el segundo `s` del tema (a la hora `at`) va a `rate`
     this.old = [];         // pistas de vueltas ya programadas, para poder apagarlas
   }
@@ -101,21 +101,39 @@ export class Mixer {
       t.src = s;
     }
     this.lastT = -99; this.lastCt = -1;
-    this.segs = [{ s: 0, at, rate: 1 }]; this.old = [];
+    this.segs = [{ s: 0, at, rate: 1 }]; this.old = []; this.rate = 1;
   }
-  // Programa otra vuelta del tema a velocidad `rate`. `from` = segundo del tema en que cambia la velocidad;
+  // Segundos reales que tarda un tramo en avanzar `d` segundos del tema, y al revés. Un tramo va a `rate`, o
+  // sube de a poco hasta `to` durante `T` segundos reales.
+  static #ahead(g, x) { const y = Math.min(x, g.T || 0); return g.rate * y + (g.T ? (g.to - g.rate) * y * y / (2 * g.T) : 0) + (x - y) * (g.T ? g.to : g.rate); }
+  static #realFor(g, d) {
+    if (!g.T || d <= 0) return d / g.rate;
+    const all = (g.rate + g.to) / 2 * g.T, k = (g.to - g.rate) / g.T;
+    if (d >= all) return g.T + (d - all) / g.to;
+    return k ? (Math.sqrt(g.rate * g.rate + 2 * k * d) - g.rate) / k : d / g.rate;
+  }
+  // Programa otra vuelta del tema a velocidad `rate`. Con `to` y `len`, sube de a poco de `rate` a `to` mientras
+  // avanzan `len` segundos del tema. `from` = segundo del tema en que cambia la velocidad;
   // la música parte `gap` segundos reales después. Devuelve en qué segundo del tema parte la vuelta.
   // Las fichas usan songTime(), así que se apuran igual que la música.
-  lap(from, rate, gap = 0) {
-    const last = this.segs[this.segs.length - 1], at = last.at + (from - last.s) / last.rate, on = at + gap;
+  lap(from, rate, gap = 0, to = rate, len = 0) {
+    // antes: at = last.at + (from - last.s) / last.rate
+    const last = this.segs[this.segs.length - 1], at = last.at + Mixer.#realFor(last, from - last.s), on = at + gap;
     this.segs.push({ s: from, at, rate });
+    const up = { s: from + gap * rate, at: on, rate, to, T: to === rate ? 0 : 2 * len / (rate + to) };
+    if (up.T) this.segs.push(up);
     const now = this.ac.currentTime;
     for (const t of Object.values(this.tracks)) {
       if (t.src) this.old.push({ src: t.src, gain: t.gain });
       const s = this.ac.createBufferSource(), gain = this.ac.createGain();
-      s.buffer = t.buf; s.playbackRate.value = rate;
+      s.buffer = t.buf; s.playbackRate.value = rate; // si sube de a poco, se programa más abajo
       s.connect(gain); gain.connect(this.master);
-      const late = Math.max(0, now - on) * rate; // si el celular estuvo dormido, entra donde va
+      const slept = Math.max(0, now - on), late = Mixer.#ahead(up, slept); // antes: (now - on) * rate
+      if (up.T > slept) {
+        s.playbackRate.setValueAtTime(rate + (to - rate) * slept / up.T, Math.max(on, now));
+        s.playbackRate.linearRampToValueAtTime(to, on + up.T);
+      } else if (up.T) s.playbackRate.value = to;
+      // si el celular estuvo dormido, entra donde va
       if (late < t.buf.duration) s.start(Math.max(on, now), late);
       t.src = late < t.buf.duration ? s : null; t.gain = gain;
     }
@@ -143,7 +161,8 @@ export class Mixer {
     const u = ct + Math.min(0.1, (pn - this.lastPn) / 1000) - this.latency();
     let g = this.segs[0] || { s: 0, at: this.t0, rate: 1 };
     for (const x of this.segs) if (x.at <= u) g = x;
-    const t = g.s + (u - g.at) * g.rate;
+    const t = g.s + (u > g.at ? Mixer.#ahead(g, u - g.at) : (u - g.at) * g.rate);
+    this.rate = g.T ? g.rate + (g.to - g.rate) * Math.min(1, Math.max(0, u - g.at) / g.T) : g.rate; // velocidad de la música ahora
     this.lastT = Math.max(this.lastT, t);
     return this.lastT;
   }

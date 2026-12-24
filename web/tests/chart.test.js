@@ -105,6 +105,37 @@ test('fichas automáticas: siguen el patrón de cumbia y sostienen los sonidos l
   }
 });
 
+// Regla de Diego: con una larga en el carril 3 no viene nada en el 4 mientras se mantiene ni justo al soltarla
+// (y lo mismo con el 2 y el 1), porque habría que cruzar los dedos.
+const cruces = (play) => play.filter((h) => h.dur > 0 && (h.lane === 1 || h.lane === 2) &&
+  play.some((n) => n !== h && n.lane === (h.lane === 1 ? 0 : 3) && n.t >= h.t - 0.001 && n.t < h.t + h.dur + 0.4)).length;
+
+test('las fichas siguen el ritmo con swing, son hartas en Villera y nunca cruzan los dedos', async () => {
+  // güiro y teclado adelantados, como en las cumbias de verdad: caen en 0,42 y 0,71 del pulso
+  const sr = 22050, spb = 0.66, beats = 120, x = new Float32Array(Math.ceil(sr * (beats * spb + 1)));
+  let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const add = (b, len, f) => { const i0 = Math.round((0.35 + b * spb) * sr); for (let i = 0; i < len * sr && i0 + i < x.length; i++) x[i0 + i] += f(i / sr); };
+  for (let b = 0; b < beats; b++) {
+    add(b, 0.2, (t) => 0.5 * Math.sin(2 * Math.PI * 60 * t) * Math.exp(-t * 18));
+    for (const o of [0, 0.42, 0.71]) add(b + o, 0.07, (t) => 0.2 * rnd() * Math.exp(-t * 45));
+    const hz = [440, 494, 523, 587, 659, 587, 523][(b * 3) % 7], largo = b % 4 === 1 ? 2 : 0.3;
+    add(b, largo * spb, (t) => 0.13 * Math.min(1, t / 0.01) * [1, 2, 3].reduce((m, h) => m + Math.sin(2 * Math.PI * hz * h * t) / h, 0));
+  }
+  const an = await analyze([x], sr), cuantas = [];
+  for (const d of [0, 1, 2]) {
+    const c = buildChart(an, d), play = toPlayNotes(c);
+    assert.deepEqual(validate(c), []);
+    assert.equal(play.length, c.notes.length);
+    assert.equal(cruces(play), 0, 'dedos cruzados, dificultad ' + d);
+    // todas al ritmo: a menos de 35 ms de un golpe de verdad
+    const lejos = play.filter((n) => { const b = (n.t - 0.35) / spb, f = b - Math.floor(b); return Math.min(...[0, 0.42, 0.71, 1].map((o) => Math.abs(f - o))) * spb > 0.035; });
+    assert.ok(lejos.length <= play.length * 0.02, `${lejos.length} de ${play.length} fuera de ritmo, dificultad ${d}`);
+    assert.ok(play.some((n) => n.dur > 0));
+    cuantas.push(play.length);
+  }
+  assert.ok(cuantas[0] < cuantas[1] && cuantas[1] < cuantas[2], cuantas.join(' '));
+});
+
 test('nunca más de 2 dedos: con una larga apretada cabe solo una ficha más', () => {
   const tempo = { bpm: 60, offset: 0 }, c = (notes) => ({ format: 1, tempo, notes });
   const malo = c([{ b: 0, l: 0, d: 4 }, { b: 2, l: 2, d: 0 }, { b: 2, l: 3, d: 0 }, { b: 4, l: 1, d: 0 }, { b: 4, l: 2, d: 0 }, { b: 6, l: 1, d: 0 }, { b: 6, l: 2, d: 0 }]);

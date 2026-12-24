@@ -296,6 +296,18 @@
 <div id="pmenu" class="ov hide"><div class="panel"><h2>Pausa</h2><div class="acts">
   <button class="btn" id="resume">Seguir</button><button class="btn ghost" id="restart">Empezar de nuevo</button><button class="btn ghost" id="quit">Volver al menú</button></div></div></div>
 <div id="results" class="ov hide"><div class="panel"><div id="resBody"></div><div class="acts" id="resActs"></div></div></div>
+<!-- Acortar una canción desde Administrar > Temas, sin abrir el editor de fichas -->
+<div id="cutBox" class="ov hide"><div class="panel cutbox">
+  <h2 id="cutTitle"></h2>
+  <p id="cutLen"></p>
+  <label>Empieza en <b id="cutTA"></b><input type="range" id="cutA" min="0" step="0.5"></label>
+  <div class="row"><button class="btn small ghost" data-cut="a" data-by="-1">− 1 s</button><button class="btn small ghost" data-cut="a" data-by="1">+ 1 s</button><button class="btn small ghost" data-hear="a">Escuchar</button></div>
+  <label>Termina en <b id="cutTB"></b><input type="range" id="cutB" min="0" step="0.5"></label>
+  <div class="row"><button class="btn small ghost" data-cut="b" data-by="-1">− 1 s</button><button class="btn small ghost" data-cut="b" data-by="1">+ 1 s</button><button class="btn small ghost" data-hear="b">Escuchar</button></div>
+  <p class="note">Que dure, desde donde empieza:</p>
+  <div class="row"><button class="btn small ghost" data-len="60">1 min</button><button class="btn small ghost" data-len="120">2 min</button><button class="btn small ghost" data-len="180">3 min</button><button class="btn small ghost" data-len="0">Completa</button></div>
+  <div class="acts"><button class="btn" id="cutSave">Guardar</button><button class="btn ghost" id="cutNo">Cancelar</button></div>
+</div></div>
 <div id="toast" class="toast hide" role="status"></div>
 
 <script type="module" src="/src/main.js"></script>

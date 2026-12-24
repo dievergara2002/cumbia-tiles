@@ -25,7 +25,10 @@ export const TILE_H = 0.25; // alto de una ficha (parte de la pantalla)
 export const SPEED = [[0.45, 0.85], [0.6, 1.1], [0.75, 1.4]];
 export const HIT_Y = 0.8;   // dónde cae el pulso (parte de la pantalla, desde arriba)
 
-// Cada vuelta al mismo tema va más rápida, música y fichas juntas (solo y versus)
+// Cada vuelta al mismo tema va más rápida, música y fichas juntas (solo y versus).
+// En solo sube de a poco (pedido de Diego): en la vuelta 1 la música va normal y solo las fichas bajan cada vez
+// más rápido, hasta `step` más al final; desde la vuelta 2 se apuran juntas la música y las fichas, sin saltos.
+// En versus sube de un salto en cada vuelta.
 export const LAPS = {
   step: 0.1,         // cuánto sube cada vuelta (10 %)
   max: 2,            // velocidad máxima de la música
