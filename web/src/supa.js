@@ -107,6 +107,21 @@ export async function saveScore(row) {
   if (error) console.warn('No se guardó el puntaje', error);
 }
 
+// Registro de una partida online (cada uno guarda la suya)
+export async function saveDuel(row) {
+  if (!row.match_id || !row.foe_id) return;
+  const { error } = await sb.from('duels').insert(row);
+  if (error) console.warn('No se guardó el registro', error);
+}
+
+export async function listDuels() {
+  const { data, error } = await sb.from('duels')
+    .select('match_id, user_id, foe_id, song_id, mode, difficulty, score, foe_score, won, created_at, player:profiles!duels_user_id_fkey(nickname), foe:profiles!duels_foe_id_fkey(nickname)')
+    .order('created_at', { ascending: false }).limit(1000);
+  if (error) throw error;
+  return data;
+}
+
 export async function ranking(chartId) {
   const { data, error } = await sb.from('ranking').select('nickname, score, max_combo, misses, user_id')
     .eq('chart_id', chartId).order('score', { ascending: false }).limit(20);

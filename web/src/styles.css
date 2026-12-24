@@ -129,4 +129,9 @@ summary { cursor: pointer; min-height: 32px; color: var(--mut); }
 .rank li::before { content: counter(r); color: var(--mut); width: 1.5em; }
 .rank li b { margin-left: auto; }
 .rank li.me { outline: 2px solid var(--grn); }
+.duels li { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.duels div { display: flex; justify-content: space-between; gap: 8px; color: var(--mut); }
+.duels div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duels div.win { color: var(--grn); font-weight: 600; }
+.duels small { color: var(--mut); font-size: 13px; }
 .toast { position: fixed; z-index: 30; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-weight: 600; max-width: 90vw; }

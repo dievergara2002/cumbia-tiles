@@ -4,13 +4,15 @@
 // =====================================================================
 import './styles.css';
 import { APP_VERSION, DIFFS, KINDS, INSTRUMENTS } from './config.js';
-import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, passOk, PASS_MSG, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking } from './supa.js';
+import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, passOk, PASS_MSG, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking, listDuels } from './supa.js';
 import { $, esc, fmt, show, busy, unbusy, toast, settings, saveSettings } from './ui.js';
 import { loadBuffer, decode, ctx } from './audio.js';
 import { analyzeBuffer, buildChart } from './autochart.js';
 import { songLen } from './chart.js';
 import { playLocal, playVersus, playDuo, barney } from './play.js';
 import { Room, newCode } from './net.js';
+import { mergeDuels } from './duels.js';
+import { goOnline, goOffline, people, setBusy, tell } from './online.js';
 
 const S = { me: null, songs: [], sel: null, room: null, lobby: null };
 $('ver').textContent = APP_VERSION;
@@ -75,7 +77,7 @@ $('codeOk').onclick = async () => {
   route();
 };
 */
-for (const b of document.querySelectorAll('[data-logout]')) b.onclick = async () => { await logout(); route(); };
+for (const b of document.querySelectorAll('[data-logout]')) b.onclick = async () => { await goOffline(); await logout(); route(); };
 $('nickSave').onclick = async () => {
   const n = $('nick').value.trim();
   if (n.length < 2) return toast('El apodo necesita al menos 2 letras');
@@ -99,6 +101,7 @@ async function route() {
   await loadSongs();
   show('home');
   checkRequests();
+  goOnline({ id: S.me.user.id, nick: S.me.nickname }, onlineHandlers).catch(() => {}); // sin internet: el resto igual funciona
   // vino desde el aviso «Alguien quiere jugar»
   if (S.me.role === 'admin' && new URLSearchParams(location.search).has('solicitudes')) {
     history.replaceState(null, '', location.pathname);
@@ -166,7 +169,8 @@ async function startLocal(two) {
   try {
     const { chart, chartId } = await chartFor(song, 'solo', settings.diff);
     await document.fonts?.load('40px Bungee').catch(() => {});
-    await playLocal({ song, chart, chartId, diff: settings.diff, two, me: S.me, onExit: () => { show('home'); renderSongs(); } });
+    await playLocal({ song, chart, chartId, diff: settings.diff, two, me: S.me, onExit: () => { setBusy(false); show('home'); renderSongs(); } });
+    setBusy(true);
   } catch (e) { unbusy(); toast(e.message || 'Algo falló'); }
 }
 $('playSolo').onclick = () => startLocal(false);
@@ -182,10 +186,82 @@ $('rankBtn').onclick = async () => {
     : '<p class="note">Nadie ha jugado esta ficha todavía.</p>';
   show('rank');
 };
+// ---------- registros de dúos y versus ----------
+let duels = [];
+$('recordsBtn').onclick = async () => {
+  busy('Cargando registros…', 0.5);
+  try { duels = mergeDuels(await listDuels()); } catch (e) { unbusy(); return toast('No se pudieron cargar los registros'); }
+  unbusy();
+  $('recSongs').innerHTML = S.songs.map((s) => {
+    const n = duels.filter((d) => d.songId === s.id).length;
+    return `<li><button class="song" data-id="${s.id}"><strong>${esc(s.title)}</strong><small>${n ? n + (n > 1 ? ' partidas' : ' partida') : 'sin partidas todavía'}</small></button></li>`;
+  }).join('') || '<li class="note">Todavía no hay temas.</li>';
+  show('records');
+};
+$('recSongs').onclick = (e) => {
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  const song = S.songs.find((s) => s.id === b.dataset.id), rows = duels.filter((d) => d.songId === song.id);
+  $('recT').textContent = song.title;
+  $('recList').innerHTML = rows.map((d) => {
+    const when = new Date(d.at).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const p = d.players.map((x, i) => `<div class="${i === d.win ? 'win' : ''}"><span>${esc(x.nick)}</span><b>${x.score}</b></div>`).join('');
+    return `<li><strong>${d.win === null ? 'Empate' : 'Ganó ' + esc(d.players[d.win].nick)}</strong>${p}<small>${d.mode === 'duo' ? 'Dúo · ' + DIFFS[d.diff] : 'Versus, gana el que aguanta más'} · ${when}</small></li>`;
+  }).join('') || '<li class="note">Nadie ha jugado este tema de a dos todavía.</li>';
+  show('recordsSong');
+};
+$('recBack').onclick = () => show('records');
+
 for (const b of document.querySelectorAll('[data-home]')) b.onclick = () => { show('home'); renderSongs(); };
 
 // ---------- online ----------
-$('onlineBtn').onclick = () => show('online');
+// $('onlineBtn').onclick = () => show('online');
+$('onlineBtn').onclick = () => { renderPeople(); show('online'); };
+
+// Quién tiene el juego abierto, e invitaciones a un dúo
+const INVITE_MS = 45e3;
+let invite = null, inviteTimer = 0;
+function renderPeople() {
+  const list = people();
+  $('onlineBtn').textContent = list.length ? `Online (${list.length})` : 'Online';
+  $('people').innerHTML = list.map((p) => `<li class="arow"><strong>${esc(p.nick)}</strong>${p.busy ? '<small>jugando</small>' : `<button class="btn small" data-invite="${esc(p.id)}">Invitar a un dúo</button>`}</li>`).join('')
+    || '<li class="note">Ahora no hay nadie más con el juego abierto.</li>';
+}
+$('people').onclick = async (e) => {
+  const b = e.target.closest('[data-invite]'); if (!b) return;
+  const who = people().find((p) => p.id === b.dataset.invite);
+  if (!who) return toast('Ya no está online');
+  const song = selSong(); if (!song) return toast(NO_SONGS, 4000);
+  const code = newCode();
+  await openRoom(code, true, 'duo');
+  if (S.room?.code !== code) return; // no se pudo abrir la sala
+  S.lobby.invited = who.id;
+  tell('invite', { to: who.id, from: S.me.user.id, nick: S.me.nickname, code, title: song.title });
+  toast(`Invitación enviada a ${who.nick}`);
+};
+function closeInvite() { invite = null; clearTimeout(inviteTimer); $('invite').classList.add('hide'); }
+function answerInvite(ok) {
+  const inv = invite; if (!inv) return;
+  closeInvite();
+  tell('answer', { to: inv.from, nick: S.me.nickname, ok });
+  if (ok) openRoom(inv.code, false, null);
+}
+$('invYes').onclick = () => answerInvite(true);
+$('invNo').onclick = () => answerInvite(false);
+const onlineHandlers = {
+  people: renderPeople,
+  invite: (inv) => {
+    // jugando, en otra sala, con otra invitación o en el editor: no se interrumpe
+    if (invite || S.room || !$('cv').classList.contains('hide') || !$('results').classList.contains('hide') || !$('editor').classList.contains('hide')) return tell('answer', { to: inv.from, nick: S.me.nickname, ok: false, busy: true });
+    invite = inv;
+    $('invT').textContent = `¡${inv.nick} te invita a un dúo!`;
+    $('invP').textContent = inv.title;
+    $('invite').classList.remove('hide');
+    navigator.vibrate?.(200);
+    inviteTimer = setTimeout(() => answerInvite(false), INVITE_MS);
+  },
+  answer: (a) => { if (S.room && !a.ok) toast(a.busy ? `${a.nick} está ocupado ahora` : `${a.nick} no puede ahora`, 4000); },
+  cancel: (c) => { if (invite?.from === c.from) { closeInvite(); toast('Se canceló la invitación'); } },
+};
 $('createVs').onclick = () => openRoom(newCode(), true, 'versus');
 $('createDuo').onclick = () => openRoom(newCode(), true, 'duo');
 $('joinBtn').onclick = () => {
@@ -198,7 +274,7 @@ async function openRoom(code, host, mode) {
   ctx();
   const room = new Room(code, { id: S.me.user.id, nick: S.me.nickname }, host);
   try { busy('Entrando a la sala…', 0.5); await room.join(); unbusy(); } catch (e) { unbusy(); return toast(e.message); }
-  S.room = room;
+  S.room = room; setBusy(true);
   S.lobby = { mode, songId: host ? S.sel : null, diff: settings.diff, preparing: false, prepared: null };
   $('roomCode').textContent = code;
   if (!host) room.syncClock().catch(() => toast('Conexión inestable: puede haber desfase'));
@@ -224,22 +300,26 @@ function lobbyHandlers() {
     if (changed) { L.prepared = null; await room.setMeta({ ready: false }); }
     renderLobby();
   });
-  room.on('start', (s) => launch(s.at));
+  room.on('start', (s) => launch(s.at, s.match));
   room.on('bye', () => renderLobby());
 }
+
+// Con dos o más instrumentos separados cada uno toca el suyo; si no, los dos tocan el tema completo
+const hasInst = (song) => INSTRUMENTS.filter((i) => song?.stems?.[i]).length > 1;
 
 function renderLobby() {
   const room = S.room, L = S.lobby; if (!room) return;
   const peers = room.peers(), other = room.other();
   const song = S.songs.find((s) => s.id === L.songId);
-  $('lobbyMode').textContent = L.mode === 'duo' ? 'Dúo cooperativo' : L.mode === 'versus' ? 'Versus de supervivencia' : 'Esperando al anfitrión…';
-  $('lobbyPeers').innerHTML = peers.map((p) => `<li><strong>${esc(p.nick)}</strong>${p.host ? ' · anfitrión' : ''}${p.inst ? ' · ' + KINDS[p.inst] : ''}<span class="${p.ready ? 'ok' : ''}">${p.ready ? 'listo' : 'preparando'}</span></li>`).join('');
+  const inst = L.mode === 'duo' && hasInst(song);
+  $('lobbyMode').textContent = L.mode === 'duo' ? (inst ? 'Dúo cooperativo' : 'Dúo: gana el que haga más puntos') : L.mode === 'versus' ? 'Versus de supervivencia' : 'Esperando al anfitrión…';
+  $('lobbyPeers').innerHTML = peers.map((p) => `<li><strong>${esc(p.nick)}</strong>${p.host ? ' · anfitrión' : ''}${inst && p.inst ? ' · ' + KINDS[p.inst] : ''}<span class="${p.ready ? 'ok' : ''}">${p.ready ? 'listo' : 'preparando'}</span></li>`).join('');
   $('lobbySong').innerHTML = room.isHost
     ? `<select id="lobbySel">${S.songs.map((s) => `<option value="${s.id}"${s.id === L.songId ? ' selected' : ''}>${esc(s.title)}</option>`).join('')}</select>`
     : `<p>${song ? esc(song.title) : 'El anfitrión está eligiendo tema'}</p>`;
   $('lobbyDiffRow').classList.toggle('hide', L.mode !== 'duo');
   for (const el of document.querySelectorAll('input[name=ldiff]')) { el.checked = +el.value === L.diff; el.disabled = !room.isHost; }
-  $('lobbyInstRow').classList.toggle('hide', L.mode !== 'duo');
+  $('lobbyInstRow').classList.toggle('hide', !inst);
   const taken = other?.inst;
   $('lobbyInst').innerHTML = INSTRUMENTS.filter((i) => !song || song.stems?.[i]).map((i) =>
     `<button class="chip${room.meta.inst === i ? ' on' : ''}" data-inst="${i}" ${taken === i ? 'disabled' : ''}>${KINDS[i]}</button>`).join('');
@@ -247,9 +327,9 @@ function renderLobby() {
   if (lsel) lsel.onchange = async () => { L.songId = lsel.value; L.prepared = null; await room.setMeta({ ready: false }); sendSetup(); renderLobby(); };
   const me = peers.find((p) => p.id === S.me.user.id);
   const allReady = peers.length === 2 && peers.every((p) => p.ready);
-  const instOk = L.mode !== 'duo' || (peers.length === 2 && peers.every((p) => p.inst) && peers[0].inst !== peers[1].inst);
+  const instOk = !inst || (peers.length === 2 && peers.every((p) => p.inst) && peers[0].inst !== peers[1].inst);
   $('readyBtn').textContent = me?.ready ? 'Listo ✓' : 'Estoy listo';
-  $('readyBtn').disabled = !song || L.preparing || (L.mode === 'duo' && !room.meta.inst);
+  $('readyBtn').disabled = !song || L.preparing || (inst && !room.meta.inst);
   $('goBtn').classList.toggle('hide', !room.isHost);
   $('goBtn').disabled = !(allReady && instOk);
 }
@@ -276,6 +356,9 @@ $('readyBtn').onclick = async () => {
       for (const d of [0, 1, 2]) charts.push((await chartFor(song, 'solo', d)).chart);
       await loadBuffer(() => audioUrl(song.mix_path), null, song.mix_path);
       L.prepared = { charts };
+    } else if (!hasInst(song)) {
+      L.prepared = await chartFor(song, 'solo', L.diff);
+      await loadBuffer(() => audioUrl(song.mix_path), null, song.mix_path);
     } else {
       const { chart, chartId } = await chartFor(song, room.meta.inst, L.diff);
       for (const n of ['teclado', 'percusion', 'bajo', 'guiro', 'resto']) if (song.stems?.[n]) await loadBuffer(() => audioUrl(song.stems[n]), null, song.stems[n]);
@@ -289,21 +372,26 @@ $('readyBtn').onclick = async () => {
 
 $('goBtn').onclick = () => {
   const at = S.room.hostNow() + 3500;
-  S.room.send('start', { at });
-  launch(at);
+  const match = crypto.randomUUID();
+  S.room.send('start', { at, match });
+  launch(at, match);
 };
 
-async function launch(at) {
+async function launch(at, matchId) {
   const room = S.room, L = S.lobby;
   const song = S.songs.find((s) => s.id === L.songId);
   if (!L.prepared || !song) return toast('Faltó preparar el tema');
   await document.fonts?.load('40px Bungee').catch(() => {});
   const back = async () => { await room.setMeta({ ready: false }); L.prepared = null; lobbyHandlers(); renderLobby(); show('lobby'); };
-  if (L.mode === 'versus') await playVersus({ room, song, charts: L.prepared.charts, startAt: at, me: S.me, onExit: back });
-  else await playDuo({ room, song, myInst: room.meta.inst, partnerInst: room.other()?.inst, chart: L.prepared.chart, chartId: L.prepared.chartId, diff: L.diff, startAt: at, me: S.me, onExit: back });
+  if (L.mode === 'versus') await playVersus({ room, song, charts: L.prepared.charts, startAt: at, me: S.me, matchId, onExit: back });
+  else await playDuo({ room, song, myInst: hasInst(song) ? room.meta.inst : null, partnerInst: hasInst(song) ? room.other()?.inst : null, chart: L.prepared.chart, chartId: L.prepared.chartId, diff: L.diff, startAt: at, me: S.me, matchId, onExit: back });
 }
 
-$('leaveRoom').onclick = async () => { await S.room?.leave(); S.room = null; show('online'); };
+// $('leaveRoom').onclick = async () => { await S.room?.leave(); S.room = null; show('online'); };
+$('leaveRoom').onclick = async () => {
+  if (S.lobby?.invited && !S.room?.other()) tell('cancel', { to: S.lobby.invited, from: S.me.user.id });
+  await S.room?.leave(); S.room = null; setBusy(false); renderPeople(); show('online');
+};
 
 // ---------- administrador ----------
 async function openAdminPanel(tab) {

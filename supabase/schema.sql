@@ -88,6 +88,33 @@ join public.profiles p on p.id = s.user_id
 where s.mode = 'solo'
 order by s.chart_id, s.user_id, s.score desc;
 
+-- ---------- Registros de dúos y versus ----------
+-- Cada jugador guarda su fila; las dos filas de una partida comparten match_id.
+create table if not exists public.duels (
+  match_id    uuid not null,
+  user_id     uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  foe_id      uuid references public.profiles (id) on delete set null,
+  song_id     uuid not null references public.songs (id) on delete cascade,
+  mode        text not null check (mode in ('versus', 'duo')),
+  difficulty  smallint check (difficulty between 0 and 2), -- null en versus (va subiendo)
+  score       integer not null check (score >= 0),
+  foe_score   integer not null default 0 check (foe_score >= 0),
+  won         boolean, -- null = empate
+  created_at  timestamptz not null default now(),
+  primary key (match_id, user_id)
+);
+create index if not exists duels_created_idx on public.duels (created_at desc);
+create index if not exists duels_user_idx on public.duels (user_id);
+create index if not exists duels_foe_idx on public.duels (foe_id);
+create index if not exists duels_song_idx on public.duels (song_id);
+alter table public.duels enable row level security;
+create policy duels_select on public.duels for select to authenticated
+  using ((select public.is_member()));
+create policy duels_insert on public.duels for insert to authenticated
+  with check (user_id = (select auth.uid()) and foe_id <> user_id and (select public.is_member()));
+revoke all on public.duels from anon, authenticated;
+grant select, insert on public.duels to authenticated;
+
 -- ---------- Versiones de la app ----------
 create table if not exists public.app_versions (
   version     text primary key,

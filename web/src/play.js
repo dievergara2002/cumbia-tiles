@@ -5,7 +5,7 @@
 import { Game } from './engine.js';
 import { Mixer, loadBuffer, cutBuffer, ctx } from './audio.js';
 import { toPlayNotes, tempoFns, lookFor, cutChart } from './chart.js';
-import { audioUrl, saveScore, ranking } from './supa.js';
+import { audioUrl, saveScore, saveDuel, ranking } from './supa.js';
 import { HIT_Y, VERSUS, LAPS, lapRate, COL, REACTIONS, KINDS, DIFFS } from './config.js';
 import { $, esc, busy, unbusy, settings } from './ui.js';
 import aplausosUrl from './sonidos/aplausos.mp3?url';
@@ -192,13 +192,23 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
   game.start();
 }
 
+// Avisa si el otro jugador cerró el juego o perdió la conexión por más de 8 segundos
+function watchFoe(room, gone) {
+  let t = 0;
+  room.on('peers', () => {
+    if (room.other()) { clearTimeout(t); t = 0; } else t ||= setTimeout(gone, 8000);
+  });
+  return () => clearTimeout(t);
+}
+
 // =====================================================================
 // VERSUS ONLINE (supervivencia)
 // El tema se repite. Vuelta 1 = Tranqui, 2 = Movida, 3+ = Ultra villera.
 // La velocidad sube cada VERSUS.rampEvery segundos. Pierde el primero que
 // llega a VERSUS.maxErrors errores.
 // =====================================================================
-export async function playVersus({ room, song, charts: fulls, startAt, me, onExit }) {
+export async function playVersus({ room, song, charts: fulls, startAt, me, matchId, onExit }) {
+  const foeId = room.other()?.id;
   const charts = fulls.map((c) => cutChart(c, song.cut));
   const tracks = await loadTracks(song, ['mix']);
   const D = tracks.mix.duration;
@@ -233,9 +243,10 @@ export async function playVersus({ room, song, charts: fulls, startAt, me, onExi
       bubbles.forEach((b) => { const a = 1 - (now - b.at) / 2; if (a <= 0) return; c.globalAlpha = a; c.textAlign = 'center'; c.font = '28px Bungee, Impact, sans-serif'; c.fillStyle = COL.yel; c.fillText(b.txt, W / 2, H * 0.4 - (1 - a) * 40); c.globalAlpha = 1; });
     },
     onEnd: () => {
-      mixer.stop(0.6); clearInterval(tick); room.handlers = {};
+      mixer.stop(0.6); clearInterval(tick); unwatch(); room.handlers = {};
       const p = game.players[0];
       const win = outcome === 'win';
+      saveDuel({ match_id: matchId, foe_id: foeId, song_id: song.id, mode: 'versus', score: p.score, foe_score: foe.score, won: win });
       applaud(); // al que pierde le suena primero la vida perdida
       results(`<h2>${win ? '¡GANASTE!' : 'PERDISTE'}</h2><p class="note">${esc(song.title)} · aguantaste hasta x${(speedAt(game.now) * rateAt(game.now)).toFixed(2)}</p>
         <div class="vs"><div class="${win ? 'win' : ''}"><strong style="color:${COL.grn}">${esc(me.nickname)}</strong><div class="score">${p.score}</div><p>${p.errors} errores</p></div>
@@ -249,7 +260,10 @@ export async function playVersus({ room, song, charts: fulls, startAt, me, onExi
   room.on('state', (s) => Object.assign(foe, s));
   room.on('react', (r) => bubbles.push({ txt: r.txt, at: game.now }));
   room.on('dead', () => { foe.errors = Math.max(foe.errors, VERSUS.maxErrors); foe.alive = false; if (!over) { over = true; outcome = 'win'; game.finish(); } });
-  room.on('bye', () => { if (!over) { over = true; outcome = 'win'; game.finish(); } });
+  // room.on('bye', () => { if (!over) { over = true; outcome = 'win'; game.finish(); } });
+  const foeGone = () => { if (!over) { over = true; outcome = 'win'; game.finish(); } };
+  room.on('bye', foeGone);
+  const unwatch = watchFoe(room, foeGone);
   const tick = setInterval(() => { const p = game.players[0]; room.send('state', { score: p.score, errors: p.errors, combo: p.combo, alive: p.alive }); }, 250);
   setupReactions(room, (txt) => bubbles.push({ txt, at: game.now }));
 
@@ -265,22 +279,25 @@ export async function playVersus({ room, song, charts: fulls, startAt, me, onExi
 // DÚO ONLINE (cooperativo)
 // Cada uno toca su instrumento. Si fallas, tu instrumento deja de sonar
 // (para ti y para tu compañero) hasta que vuelvas a acertar.
+// Si el tema no tiene instrumentos separados (myInst = null), los dos tocan el tema completo
+// y gana el que hace más puntos.
 // =====================================================================
-export async function playDuo({ room, song, myInst, partnerInst, chart: full, chartId, diff, startAt, me, onExit }) {
+export async function playDuo({ room, song, myInst, partnerInst, chart: full, chartId, diff, startAt, me, matchId, onExit }) {
+  const foeId = room.other()?.id;
   const chart = cutChart(full, song.cut);
-  const names = ['teclado', 'percusion', 'bajo', 'guiro', 'resto'].filter((n) => song.stems?.[n] || song.local?.[n]);
+  const names = !myInst ? ['mix'] : ['teclado', 'percusion', 'bajo', 'guiro', 'resto'].filter((n) => song.stems?.[n] || song.local?.[n]);
   const tracks = await loadTracks(song, names, 1.2);
   const mixer = new Mixer(); mixer.offsetMs = settings.offsetMs;
   for (const [n, b] of Object.entries(tracks)) mixer.add(n, b);
   const notes = toPlayNotes(chart);
   const endT = Math.max(lastEnd(notes) + 1, mixer.duration);
-  const mate = { nick: room.other()?.nick || 'Compañero', score: 0, on: true };
+  const mate = { nick: room.other()?.nick || 'Compañero', score: 0, on: true, done: false, gone: false };
   const bubbles = [];
   let myOn = true;
-  const gate = (on) => { if (on === myOn) return; myOn = on; mixer.set(myInst, on); room.send('gate', { inst: myInst, on }); };
+  const gate = (on) => { if (!myInst || on === myOn) return; myOn = on; mixer.set(myInst, on); room.send('gate', { inst: myInst, on }); };
 
   const game = new Game(cv(), {
-    players: [{ name: `${me.nickname} · ${KINDS[myInst]}`, color: COL.cyan }],
+    players: [{ name: myInst ? `${me.nickname} · ${KINDS[myInst]}` : me.nickname, color: COL.cyan }],
     // look: LOOK[diff], minGap: MIN_GAP[diff]
     notes, look: lookFor(notes, diff), lives: 1e9, showLives: false, endT,
     beats: beatsOf(chart, mixer.duration), clock: () => mixer.songTime(),
@@ -289,30 +306,37 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
       c.fillStyle = 'rgba(22,8,34,.75)'; c.fillRect(W - 170, 70, 160, 52);
       c.textAlign = 'right'; c.textBaseline = 'middle';
       c.font = '13px Bungee, Impact, sans-serif'; c.fillStyle = mate.on ? COL.yel : COL.red;
-      c.fillText(`${mate.nick.slice(0, 10).toUpperCase()} · ${KINDS[partnerInst].toUpperCase()}`, W - 18, 86);
+      c.fillText(mate.nick.slice(0, 10).toUpperCase() + (partnerInst ? ` · ${KINDS[partnerInst].toUpperCase()}` : ''), W - 18, 86);
       c.font = '12px Rubik, sans-serif'; c.fillStyle = '#fff';
-      c.fillText(`${mate.score} pts · ${mate.on ? 'sonando' : 'en silencio'}`, W - 18, 106);
+      c.fillText(`${mate.score} pts` + (partnerInst ? ` · ${mate.on ? 'sonando' : 'en silencio'}` : ''), W - 18, 106);
       bubbles.forEach((b) => { const a = 1 - (now - b.at) / 2; if (a <= 0) return; c.globalAlpha = a; c.textAlign = 'center'; c.font = '28px Bungee, Impact, sans-serif'; c.fillStyle = COL.yel; c.fillText(b.txt, W / 2, H * 0.4 - (1 - a) * 40); c.globalAlpha = 1; });
     },
     onEnd: async (g) => {
-      mixer.stop(0.8); clearInterval(tick); applaud();
+      mixer.stop(0.8); clearInterval(tick); unwatch(); applaud();
       const p = g.players[0];
       room.send('state', { score: p.score, done: true });
-      await new Promise((r) => setTimeout(r, 700));
+      // antes: siempre 700 ms. Ahora espera los puntos finales del otro (hasta 3 s), para que el ganador sea el correcto
+      for (let i = 0; i < 30 && !mate.done && !mate.gone; i++) await new Promise((r) => setTimeout(r, 100));
       room.handlers = {};
       if (chartId) await saveScore({ chart_id: chartId, mode: 'duo', score: p.score, max_combo: p.maxCombo, misses: p.cnt.m });
       const total = p.score + mate.score;
-      results(`<h2>¡${total} PUNTOS EN DÚO!</h2><p class="note">${esc(song.title)} · ${DIFFS[diff]}</p>
-        <div class="vs"><div><strong style="color:${COL.cyan}">${esc(me.nickname)}</strong><p>${KINDS[myInst]}</p><div class="score">${p.score}</div><p>${p.cnt.m} errores</p></div>
-        <div><strong style="color:${COL.yel}">${esc(mate.nick)}</strong><p>${KINDS[partnerInst]}</p><div class="score">${mate.score}</div></div></div>`,
+      const won = mate.gone ? true : p.score === mate.score ? null : p.score > mate.score;
+      saveDuel({ match_id: matchId, foe_id: foeId, song_id: song.id, mode: 'duo', difficulty: diff, score: p.score, foe_score: mate.score, won });
+      const title = myInst ? `¡${total} PUNTOS EN DÚO!` : won === null ? '¡EMPATE!' : won ? '¡GANASTE!' : `¡GANÓ ${esc(mate.nick.toUpperCase())}!`;
+      results(`<h2>${title}</h2><p class="note">${esc(song.title)} · ${DIFFS[diff]}</p>
+        <div class="vs"><div class="${won ? 'win' : ''}"><strong style="color:${COL.cyan}">${esc(me.nickname)}</strong><p>${KINDS[myInst] || ''}</p><div class="score">${p.score}</div><p>${p.cnt.m} errores</p></div>
+        <div class="${won === false ? 'win' : ''}"><strong style="color:${COL.yel}">${esc(mate.nick)}</strong><p>${KINDS[partnerInst] || ''}</p><div class="score">${mate.score}</div></div></div>`,
       [{ label: 'Volver a la sala', go: onExit }]);
     },
   });
 
-  room.on('state', (s) => { mate.score = s.score ?? mate.score; });
+  room.on('state', (s) => { mate.score = s.score ?? mate.score; if (s.done) mate.done = true; });
   room.on('gate', (g) => { if (g.inst === partnerInst) { mate.on = g.on; mixer.set(partnerInst, g.on); } });
   room.on('react', (r) => bubbles.push({ txt: r.txt, at: game.now }));
-  room.on('bye', () => { mate.nick += ' (se fue)'; mixer.set(partnerInst, true); });
+  // room.on('bye', () => { mate.nick += ' (se fue)'; mixer.set(partnerInst, true); });
+  const mateGone = () => { if (mate.gone || mate.done) return; mate.gone = true; mate.nick += ' (se fue)'; mixer.set(partnerInst, true); };
+  room.on('bye', mateGone);
+  const unwatch = watchFoe(room, mateGone);
   const tick = setInterval(() => room.send('state', { score: game.players[0].score }), 500);
   setupReactions(room, (txt) => bubbles.push({ txt, at: game.now }));
 

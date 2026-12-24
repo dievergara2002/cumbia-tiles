@@ -116,6 +116,7 @@
       <button class="btn big" id="playSolo">¡DALE!</button>
       <button class="btn ghost" id="playTwo">Batalla en un celu</button>
       <button class="btn ghost" id="rankBtn">Ranking</button>
+      <button class="btn ghost" id="recordsBtn">Registros de dúos<small>quién ganó y con cuántos puntos</small></button>
     </div>
     <details>
       <summary>Nombres para la batalla en un celu y sincronía</summary>
@@ -131,13 +132,27 @@
   <section class="box"><h2>Ranking</h2><p class="note" id="rankT"></p><div id="rankList"></div><button class="btn ghost" data-home>Volver</button></section>
 </main>
 
+<!-- Registros de dúos y versus: primero los temas, al tocar uno salen sus partidas -->
+<main id="records" class="screen hide">
+  <section class="box"><h2>Registros de dúos</h2><p class="note">Toca una canción para ver quién ganó y con cuántos puntos.</p><ul id="recSongs" class="list"></ul></section>
+  <button class="btn ghost wide" data-home>Volver</button>
+</main>
+<main id="recordsSong" class="screen hide">
+  <section class="box"><h2 id="recT"></h2><ul id="recList" class="list duels"></ul></section>
+  <button class="btn ghost wide" id="recBack">Volver a las canciones</button>
+</main>
+
 <!-- Online -->
 <main id="online" class="screen hide">
+  <section class="box">
+    <h2>Quién está online</h2>
+    <ul id="people" class="list"></ul>
+  </section>
   <section class="box">
     <h2>Crear sala</h2>
     <div class="acts">
       <button class="btn" id="createVs">Versus 1 vs 1<small>supervivencia: acelera hasta que uno cae</small></button>
-      <button class="btn ghost" id="createDuo">Dúo cooperativo<small>cada uno toca un instrumento</small></button>
+      <button class="btn ghost" id="createDuo">Dúo<small>juegan el mismo tema al mismo tiempo</small></button>
     </div>
   </section>
   <section class="box">
@@ -276,6 +291,7 @@
 <button id="pause" class="hide" aria-label="Pausa">II</button>
 <div id="reacts" class="hide"></div>
 
+<div id="invite" class="ov hide"><div class="panel"><h2 id="invT"></h2><p id="invP"></p><div class="acts"><button class="btn big" id="invYes">¡Vamos!</button><button class="btn ghost" id="invNo">Ahora no</button></div></div></div>
 <div id="busy" class="ov hide"><div class="panel"><h2 id="busyT"></h2><div class="bar"><i id="busyB"></i></div><p class="note" id="busyN"></p></div></div>
 <div id="pmenu" class="ov hide"><div class="panel"><h2>Pausa</h2><div class="acts">
   <button class="btn" id="resume">Seguir</button><button class="btn ghost" id="restart">Empezar de nuevo</button><button class="btn ghost" id="quit">Volver al menú</button></div></div></div>

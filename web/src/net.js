@@ -4,7 +4,7 @@
 // Mensajes (broadcast):
 //   setup  {mode, songId, diff}           anfitrión → invitado
 //   ping   {from, t0} / pong {to, t0, th} sincronizar relojes
-//   start  {at}                           hora de partida en el reloj del anfitrión (ms)
+//   start  {at, match}                    hora de partida en el reloj del anfitrión (ms) e id para los registros
 //   state  {score, errors, combo, alive}  4 veces por segundo
 //   gate   {inst, on}                     dúo: mi instrumento suena o no
 //   react  {txt}                          reacciones
