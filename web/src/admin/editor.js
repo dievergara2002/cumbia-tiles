@@ -391,7 +391,7 @@ function play() {
   const ac = E.mixer.ac, at = ac.currentTime + 0.05;
   const src = ac.createBufferSource(); src.buffer = E.buf; src.connect(E.mixer.tracks.ref.gain);
   src.start(at, Math.max(0, E.head)); E.mixer.tracks.ref.src = src;
-  E.playFrom = E.head; E.playStart = at + (ac.outputLatency || 0); E.playing = true; E.lastTic = E.head;
+  E.playFrom = E.head; E.playStart = at + (ac.outputLatency < 1 ? ac.outputLatency : 0); /* antes: || 0 */ E.playing = true; E.lastTic = E.head;
   $('edPlay').textContent = 'Pausa';
 }
 function stop() {

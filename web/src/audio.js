@@ -151,7 +151,12 @@ export class Mixer {
     t.gain.gain.cancelScheduledValues(this.ac.currentTime);
     t.gain.gain.setTargetAtTime(on ? 1 : 0, this.ac.currentTime, 0.012);
   }
-  latency() { return (this.ac.outputLatency || 0) + (this.ac.baseLatency || 0) + this.offsetMs / 1000; }
+  // antes: (this.ac.outputLatency || 0) + ...  Algunos celulares informan a veces un atraso absurdo (varios
+  // segundos) y las fichas no bajaban nunca: sobre 1 s no se le cree (el Bluetooth más lento anda por 0,5).
+  latency() {
+    const ok = (x) => (x > 0 && x < 1 ? x : 0);
+    return ok(this.ac.outputLatency) + ok(this.ac.baseLatency) + this.offsetMs / 1000;
+  }
   // Segundos del tema que se están escuchando ahora (suavizado, nunca retrocede)
   songTime() {
     if (this.paused) return this.lastT;

@@ -44,7 +44,8 @@ export class Game {
     return { name: p.name || '', color: p.color || COL.pink, rot: !!p.rot, notes: [],
       score: 0, combo: 0, maxCombo: 0, lives: this.o.lives, errors: 0, alive: true, deadAt: 0,
       cnt: { p: 0, g: 0, ok: 0, m: 0 }, first: 0, resolved: 0,
-      flash: new Array(LANES).fill(-9), lastHit: new Array(LANES).fill(-9),
+      // antes: fill(-9); si la espera pasaba de 9 s, la pantalla quedaba roja y no se podía tocar
+      flash: new Array(LANES).fill(-1e9), lastHit: new Array(LANES).fill(-1e9),
       holds: new Map(), pops: [], redTap: null, r: null };
   }
 
