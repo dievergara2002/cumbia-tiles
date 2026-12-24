@@ -14,3 +14,17 @@ self.addEventListener('fetch', (e) => {
     return r;
   }).catch(() => caches.match(e.request)));
 });
+// Avisos para el administrador: alguien creó su cuenta y espera que lo acepten
+self.addEventListener('push', (e) => {
+  const d = e.data ? e.data.json() : {};
+  e.waitUntil(self.registration.showNotification(d.title || 'Cumbia Tiles', { body: d.body || '', icon: 'icon-192.png', tag: 'solicitud', renotify: true, data: { url: d.url || './' } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs.find((x) => x.url.includes('/v/'));
+    if (!c) return self.clients.openWindow(e.notification.data.url);
+    c.postMessage('solicitudes');
+    return c.focus();
+  }));
+});
