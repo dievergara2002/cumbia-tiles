@@ -23,7 +23,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. Nunca más de 2 dedos a la vez, siempre (pedido de Diego): con una larga apretada cabe solo una ficha más (`extraFingers` en `chart.js` lo asegura al jugar y `two_fingers` en el programa del PC). |
 | Sin cruzar los dedos | Regla fija de Diego: con una larga en el carril 3 no viene nada en el 4 mientras se mantiene ni justo al soltarla, y lo mismo con el 2 y el 1. `placeLanes` en `autochart.js` elige los carriles pensando en un dedo por lado; en el PC, `no_cross`. |
 | Cantidad y ritmo | Tranqui pocas fichas, Movida entremedio, Ultra villera hartas (`DIFF` en `autochart.js`). Todas tienen que caer en un golpe que suene: la grilla sigue el swing de la cumbia (`swing`), no va pareja. |
-| Duración de las fichas | Por figura musical: semicorchea y corchea = toque; negra = 1 pulso apretada, blanca = 2, redonda = 4. Los puntos de una larga suben mientras se aprieta y llegan al máximo justo al final; soltar antes deja lo juntado. |
+| Duración de las fichas | Por figura musical: semicorchea y corchea = toque; negra = 1 pulso apretada, blanca = 2, redonda = 4. Los puntos de una larga suben mientras se aprieta y llegan al máximo justo al final; soltar antes deja lo juntado. El inicio de una larga mide siempre 1/4 de pantalla, dure lo que dure y venga lo que venga después; solo cambia la cola (`#tileH` en `engine.js`). |
 | Reglas | Hay que tocar siempre la ficha más baja primero; tocar en vacío, fuera de orden o dejar pasar una ficha es error. |
 | Tamaño y velocidad | Medidos en un video de Piano Tiles de Diego (v1.1.0): fichas de 1/4 de pantalla y pegadas; la velocidad sale del ritmo del tema, con mínimo y máximo por dificultad (`TILE_H` y `SPEED` en `config.js`). |
 | Versus online | Supervivencia: el tema se repite (vuelta 1 Tranqui, 2 Movida, 3+ Ultra villera), cada 15 s sube 8 % la velocidad hasta 2,2×, pierde el primero en llegar a 10 errores. |
@@ -78,7 +78,7 @@ Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - El login con Google ya funciona. Falta probar el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- `v1.10.1` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- `v1.10.2` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
 - El APK 1.1.0 (ícono nuevo) está armado y firmado (`android/LEEME.md`). Diego lo probó en su celular y corre bien. Falta quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado

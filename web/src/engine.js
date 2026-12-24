@@ -52,15 +52,16 @@ export class Game {
   // Agrega fichas (por ejemplo, la siguiente vuelta del versus). Deben venir después de las actuales.
   addNotes(list) {
     // gap = segundos que "mide" cada ficha: la fila completa, o menos si viene otra pronto en el mismo carril
-    const row = rowGap(list), next = new Array(LANES).fill(Infinity), gaps = [];
+    const row = rowGap(list), next = new Array(LANES).fill(Infinity), gaps = [], rooms = [];
     for (let i = list.length - 1; i >= 0; i--) {
       const n = list[i];
       gaps[i] = Math.max(0.05, Math.min(row, next[n.lane] - n.t - (n.dur || 0)));
+      rooms[i] = next[n.lane] - n.t; // segundos hasta la ficha que sigue en el mismo carril
       next[n.lane] = n.t;
     }
     for (const p of this.players) {
       // for (const n of list) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0 });
-      for (const [i, n] of list.entries()) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0, gap: gaps[i], paid: 0, pts: 0 });
+      for (const [i, n] of list.entries()) p.notes.push({ t: n.t, lane: n.lane, dur: n.dur || 0, st: 0, hitAt: 0, held: 0, gap: gaps[i], room: rooms[i], paid: 0, pts: 0 });
     }
   }
 
@@ -100,7 +101,10 @@ export class Game {
   // Se puede tocar hasta que media ficha salió por abajo. Antes: (p.r.h - p.r.hitY) / velocidad + 0.06
   #late(p) { return (p.r.h - p.r.hitY + p.r.tileH / 2) / this.#speed(p); }
   // Alto de una ficha: hasta 1/4 de pantalla; si el tema va más rápido, justo lo que cabe entre fila y fila
-  #tileH(p, n, sp) { return Math.max(22, Math.min(p.r.tileH, sp * n.gap)); }
+  // El inicio de una larga mide siempre lo mismo (pedido de Diego). Antes se achicaba igual que un toque, y si venía
+  // otra ficha en su carril justo al soltarla quedaba una rayita difícil de apretar.
+  // antes: return Math.max(22, Math.min(p.r.tileH, sp * n.gap));
+  #tileH(p, n, sp) { return n.dur > 0 ? p.r.tileH : Math.max(22, Math.min(p.r.tileH, sp * n.gap)); }
   #early(p) { return Math.min(0.5, (p.r.hitY / this.#speed(p)) * 0.45); }
   #mult(p) { return 1 + Math.min(p.combo, 100) / 50; }
   #pop(p, txt, lane, col) { p.pops.push({ txt, lane, at: this.now, col }); if (p.pops.length > 8) p.pops.shift(); }
@@ -278,7 +282,7 @@ export class Game {
     for (let i = p.first; i < p.notes.length; i++) {
       const n = p.notes[i], yB = r.hitY - (n.t - now) * sp;
       if (yB < -2) break;
-      const th = this.#tileH(p, n, sp), top = yB - th - n.dur * sp;
+      const th = this.#tileH(p, n, sp), top = yB - (n.dur > 0 ? Math.max(th, Math.min(th + n.dur * sp, n.room * sp)) : th); // la cola llega hasta la ficha que sigue. Antes: yB - th - n.dur * sp
       if (top > h) continue;
       const x = n.lane * lw + 1, tw = lw - 2; // antes: + 2 y - 4
       if (n.dur > 0) {
