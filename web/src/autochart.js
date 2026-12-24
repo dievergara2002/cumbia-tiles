@@ -2,7 +2,10 @@
 // Fichas automáticas en el celular (respaldo cuando un tema todavía no
 // tiene fichas hechas en el PC). Detecta el pulso con un análisis de
 // ataques (flujo espectral) + seguimiento de pulsos por programación
-// dinámica, y arma fichas en una grilla de semicorcheas.
+// dinámica, y arma fichas en una grilla de semicorcheas:
+//  - van en los golpes que más fuerte suenan y en el patrón que se repite (con
+//    preferencia por el de la cumbia: "chun, taca" = pulso, corchea, semicorchea);
+//  - los sonidos largos (teclado) salen como fichas largas.
 // Devuelve fichas en el formato de chart.js.
 // =====================================================================
 function makeFFT(N){
@@ -27,6 +30,36 @@ function median(a){ if(!a.length) return 0; var b=Array.from(a).sort(function(x,
 function pct(sorted,p){ if(!sorted.length) return Infinity; if(p>=1) return Infinity; return sorted[Math.min(sorted.length-1,Math.floor(p*sorted.length))]; }
 function rng(seed){ var s=seed>>>0; return function(){ s=(s+0x6D2B79F5)>>>0; var t=s; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }; }
 
+// Segundos que dura el sonido con tono que parte en el cuadro `at` (0 = no parte ninguno, como en un golpe).
+// Toma los tonos que más crecieron con el ataque y mira hasta cuándo siguen sonando sin volver a atacar.
+function sustain(ton, tN, F, at, fps){
+  var f0=at+Math.round(0.05*fps), fb=Math.max(0,at-4), best=0, tops=[];
+  if (f0>=F) return 0;
+  var A=f0*tN, B=fb*tN, mx=0;
+  for (var k=1;k<tN-1;k++) if (ton[A+k]>mx) mx=ton[A+k];
+  for (k=1;k<tN-1;k++){
+    var m=ton[A+k];
+    if (m>=ton[A+k-1] && m>ton[A+k+1] && m>0.35*mx && m>2*Math.max(ton[B+k-1],ton[B+k],ton[B+k+1])) tops.push([m,k]);
+  }
+  tops.sort(function(x,y){ return y[0]-x[0]; });
+  for (var q=0;q<Math.min(3,tops.length);q++){
+    var k0=tops[q][1], ref=tops[q][0], f=f0, bad=0, last=[], gone=Math.round(0.18*fps);
+    for (;f<F;f++){
+      var o=f*tN+k0, v=Math.max(ton[o-1],ton[o],ton[o+1]);
+      // se compara con el promedio de los últimos ~100 ms, para que los golpes que suenan encima no molesten
+      last.push(v); if (last.length>18) last.shift();
+      var hf=last.length>>1, m1=0, m2=0;
+      for (var z=0;z<hf;z++){ m1+=last[z]; m2+=last[last.length-1-z]; }
+      // dejó de sonar, o ya no sobresale de lo que tiene al lado (es ruido)
+      var side=0.5*((k0>4?ton[o-4]:0)+(k0<tN-5?ton[o+4]:0));
+      if (v<0.3*ref || v<1.5*side) { if (++bad>gone) break; } else bad=0;
+      if (last.length===18 && m2>2*m1 && m2>0.6*ref*hf) break; // volvieron a tocar la misma nota
+    }
+    best=Math.max(best,(f-bad-at)/fps);
+  }
+  return best;
+}
+
 export async function analyze(chans, sr, onProg){
   var tick=function(){ return new Promise(function(r){ setTimeout(r,0); }); };
   var ds = sr>32000 ? 2 : 1, fs = sr/ds;
@@ -40,17 +73,21 @@ export async function analyze(chans, sr, onProg){
   var binHz=fs/N, kLo=Math.max(2,Math.round(180/binHz)), kHi=Math.round(2500/binHz);
   var re=new Float32Array(N), im=new Float32Array(N), prev=new Float32Array(nb);
   var flux=new Float32Array(F), fLo=new Float32Array(F);
+  // volumen de cada cuadro y zona del teclado (250 a 2600 Hz) para buscar sonidos largos
+  var vol=new Float32Array(F), tLo=Math.round(250/binHz), tN=Math.round(2600/binHz)-tLo, ton=new Float32Array(F*tN);
   for (var f=0; f<F; f++){
     var o=f*hop;
     for (i=0;i<N;i++){ var v=o+i<n?mono[o+i]:0; re[i]=v*win[i]; im[i]=0; }
     fft(re,im);
-    var tot=0, lo=0;
+    var tot=0, lo=0, en=0;
     for (k=1;k<nb;k++){
-      var m=Math.log1p(10*Math.sqrt(re[k]*re[k]+im[k]*im[k])), d=m-prev[k]; prev[k]=m;
+      var mag=Math.sqrt(re[k]*re[k]+im[k]*im[k]); en+=mag*mag;
+      if (k>=tLo && k<tLo+tN) ton[f*tN+k-tLo]=mag;
+      var m=Math.log1p(10*mag), d=m-prev[k]; prev[k]=m;
       if (d>0){ tot+=d; if (k<=kLo) lo+=d; }
     }
     if (f===0){ tot=0; lo=0; }
-    flux[f]=tot; fLo[f]=lo;
+    flux[f]=tot; fLo[f]=lo; vol[f]=Math.sqrt(en);
     if ((f&2047)===0){ if(onProg) onProg(0.03+0.8*f/F); await tick(); }
   }
   // envolvente de ataques: suavizado + quitar media local
@@ -114,7 +151,11 @@ export async function analyze(chans, sr, onProg){
       var pos=b0+(b1-b0)*k/4, c=Math.round(pos), mx=0, at=c;
       for (var j2=-2;j2<=2;j2++){ var q2=c+j2; if(q2>=0&&q2<F&&od[q2]>mx){ mx=od[q2]; at=q2; } }
       var lr=flux[at]>0 ? Math.log2((fLo[at]/flux[at]+1e-6)/medLR) : 0;
-      grid.push({t:tOf(pos), b:i+k/4, kind:k===0?0:(k===2?1:2), s:mx, lr:lr});
+      // cuánto sube el volumen con este golpe
+      var v0=Infinity, v1=0;
+      for (j2=1;j2<=4;j2++) if (at-j2>=0) v0=Math.min(v0,vol[at-j2]);
+      for (j2=0;j2<=3;j2++) if (at+j2<F) v1=Math.max(v1,vol[at+j2]);
+      grid.push({t:tOf(pos), b:i+k/4, kind:k===0?0:(k===2?1:2), s:mx, lr:lr, up:v0<Infinity?Math.max(0,v1-v0):0, sus:sustain(ton,tN,F,at,fps)});
     }
   }
   var h=2166136261>>>0, mix=function(x){ h^=x&0xffff; h=Math.imul(h,16777619)>>>0; };
@@ -123,56 +164,103 @@ export async function analyze(chans, sr, onProg){
   return {bpm:bpm, beatPeriod:period/fps, beatTimes:beats.map(tOf), grid:grid, dur:n/fs, seed:h};
 }
 
+// perBeat = fichas por pulso que se buscan; minGap = segundos mínimos entre fichas;
+// dbl = qué tan fuerte tiene que ser un golpe para salir doble; hold = pulsos mínimos de un sonido largo;
+// inHold = segundos entre fichas mientras se mantiene una larga (Infinity = ninguna)
 const DIFF = [
-  { beat: 0.30, e8: 0.90, e16: 2,    minGap: 0.30,  dbl: 2 },
-  { beat: 0.15, e8: 0.50, e16: 0.94, minGap: 0.19,  dbl: 0.97 },
-  { beat: 0.05, e8: 0.25, e16: 0.68, minGap: 0.125, dbl: 0.92 },
+  { perBeat: 0.95, minGap: 0.30, dbl: 2, hold: 1.5, inHold: Infinity },
+  { perBeat: 1.8, minGap: 0.19, dbl: 0.97, hold: 1, inHold: 0.4 },
+  { perBeat: 2.7, minGap: 0.125, dbl: 0.92, hold: 1, inHold: 0.25 },
 ];
+// Antes se elegía por percentil de cada posición (negra, corchea, semicorchea), sin mirar el patrón:
+//   { beat: 0.30, e8: 0.90, e16: 2,    minGap: 0.30,  dbl: 2 },
+//   { beat: 0.15, e8: 0.50, e16: 0.94, minGap: 0.19,  dbl: 0.97 },
+//   { beat: 0.05, e8: 0.25, e16: 0.68, minGap: 0.125, dbl: 0.92 },
+
+const CUMBIA = [1, 0, 0.6, 0.6]; // güiro: pulso, corchea y la semicorchea que lleva al pulso siguiente
+
+// Nota de cada posición de la grilla: lo fuerte que suena ahí + lo fuerte que suena siempre esa posición
+// del patrón (2 pulsos) en los compases de alrededor. Así el ritmo se mantiene parejo durante el tema.
+function scoreGrid(grid) {
+  const norm = (k) => { const a = grid.map((g) => g[k]).sort((x, y) => x - y); return a[Math.floor(a.length * 0.9)] || 1; };
+  const nS = norm('s'), nU = norm('up');
+  const s = grid.map((g) => 0.5 * Math.min(1.5, g.s / nS) + 0.5 * Math.min(1.5, g.up / nU));
+  // el pulso detectado puede venir corrido: se prueba el patrón de cumbia en sus 4 posiciones
+  const fold = [0, 0, 0, 0];
+  s.forEach((v, i) => { fold[i % 4] += v; });
+  const fit = [0, 1, 2, 3].map((r) => CUMBIA.reduce((m, c, k) => m + c * fold[(k + r) % 4], 0));
+  const rot = fit.indexOf(Math.max(...fit));
+  const P = 8, REACH = 4; // 8 semicorcheas = 2 pulsos; 4 repeticiones para cada lado
+  return grid.map((g, i) => {
+    let sum = 0, n = 0;
+    for (let r = -REACH; r <= REACH; r++) { const v = s[i + r * P]; if (v !== undefined) { sum += v; n++; } }
+    return { ...g, s: s[i], score: 0.4 * s[i] + 0.6 * (sum / n) + 0.12 * CUMBIA[(i - rot + 4) % 4] };
+  });
+}
+
+// Sonidos largos → fichas largas, una a la vez
+function findHolds(grid, an, D) {
+  const byLen = grid.map((g) => ({ g, d: Math.min(4, Math.floor(g.sus / an.beatPeriod * 2 + 0.3) / 2) }))
+    .filter((x) => x.d >= D.hold && x.g.sus >= 0.45 && x.g.s > 0.15)
+    .sort((x, y) => y.d * (0.5 + y.g.s) - x.d * (0.5 + x.g.s));
+  const out = [];
+  for (const x of byLen) if (out.every((o) => x.g.b >= o.g.b + o.d + 0.5 || x.g.b + x.d + 0.5 <= o.g.b)) out.push(x);
+  return new Map(out.map((x) => [x.g.b, x.d]));
+}
 
 export function buildChart(an, diff, kind = 'solo') {
-  const D = DIFF[diff], byK = [[], [], []];
-  an.grid.forEach((g) => byK[g.kind].push(g.s));
-  byK.forEach((a) => a.sort((x, y) => x - y));
-  const thr = [pct(byK[0], D.beat), pct(byK[1], D.e8), pct(byK[2], D.e16)];
-  const floor = 0.25 * (byK[0][byK[0].length >> 1] || 0), dblThr = pct(byK[0], D.dbl);
-  const out = [];
-  for (const g of an.grid) {
-    if (g.s < thr[g.kind] || g.s < floor) continue;
-    const last = out[out.length - 1];
-    if (!last || g.t - last.t >= D.minGap) out.push(g);
-    else if (g.kind < last.kind || (g.kind === last.kind && g.s > last.s * 1.2)) {
-      const b4 = out[out.length - 2];
-      if (!b4 || g.t - b4.t >= D.minGap) out[out.length - 1] = g;
-    }
+  const D = DIFF[diff], grid = scoreGrid(an.grid), holds = findHolds(grid, an, D);
+  const beatS = grid.filter((g) => g.kind === 0).map((g) => g.s).sort((x, y) => x - y);
+  const floor = 0.25 * (beatS[beatS.length >> 1] || 0), dblThr = pct(beatS, D.dbl);
+  // De mayor a menor puntaje, mientras quepan y hasta llegar a la cantidad de la dificultad
+  const picked = new Array(grid.length).fill(false);
+  const room = (i) => {
+    for (let j = i - 1; j >= 0 && grid[i].t - grid[j].t < D.minGap; j--) if (picked[j]) return false;
+    for (let j = i + 1; j < grid.length && grid[j].t - grid[i].t < D.minGap; j++) if (picked[j]) return false;
+    return true;
+  };
+  const order = grid.map((g, i) => i).sort((x, y) => grid[y].score - grid[x].score);
+  let left = Math.round(grid.length / 4 * D.perBeat);
+  grid.forEach((g, i) => { if (holds.has(g.b) && room(i)) { picked[i] = true; left--; } });
+  for (const i of order) {
+    if (left <= 0) break;
+    if (picked[i] || grid[i].s < floor || !room(i)) continue;
+    picked[i] = true; left--;
   }
+  // Mientras se mantiene una larga, el ritmo sigue con la otra mano pero más espaciado
+  const out = [];
+  let hold = null, lastT = -9;
+  grid.forEach((g, i) => {
+    if (!picked[i]) return;
+    if (hold && g.b >= hold.b + hold.d) hold = null;
+    if (hold && (g.t - lastT < D.inHold || g.b > hold.b + hold.d - 0.25)) return;
+    const d = holds.get(g.b) || 0;
+    out.push({ ...g, d, during: hold }); lastT = g.t;
+    if (d) hold = { b: g.b, d, g: out[out.length - 1] };
+  });
   const R = rng(an.seed + diff * 7919);
   const notes = [];
   let prev = -1, prev2 = -1, prevT = -9;
   for (let i = 0; i < out.length; i++) {
     const g = out[i];
     let opts = [0, 1, 2, 3].filter((l) => l !== prev);
+    if (g.during) { const h = g.during.g.lane, o4 = [0, 1, 2, 3].filter((l) => l < 2 !== h < 2); opts = o4.filter((l) => l !== prev); if (!opts.length) opts = o4; }
     if (g.t - prevT < 0.3) { const o2 = opts.filter((l) => l !== prev2); if (o2.length) opts = o2; }
     const wts = opts.map((l) => ((g.lr > 0.4 && l < 2) || (g.lr < -0.4 && l >= 2) ? 2.4 : 1));
     let r = R() * wts.reduce((x, y) => x + y, 0), lane = opts[0];
     for (let j = 0; j < opts.length; j++) { r -= wts[j]; if (r <= 0) { lane = opts[j]; break; } }
-    const note = { b: g.b, l: lane, d: 0, s: g.s };
+    g.lane = lane;
+    const note = { b: g.b, l: lane, d: g.d, s: g.s };
     notes.push(note);
     const nx = out[i + 1];
-    if (g.kind === 0 && g.s >= dblThr && g.t - prevT >= 0.25 && (!nx || nx.t - g.t >= 0.25)) {
+    if (g.kind === 0 && !g.d && !g.during && g.s >= dblThr && g.t - prevT >= 0.25 && (!nx || nx.t - g.t >= 0.25)) {
       const o3 = [0, 1, 2, 3].filter((l) => l !== lane && l !== prev);
       notes.push({ b: g.b, l: o3[Math.floor(R() * o3.length)], d: 0, s: g.s, dbl: true });
       note.dbl = true;
     }
     prev2 = prev; prev = lane; prevT = g.t;
   }
-  // fichas largas en los huecos: se sostienen hasta un pulso antes de la siguiente
-  const sMed = median(notes.map((x) => x.s));
-  for (let i = 0; i < notes.length - 1; i++) {
-    const n = notes[i];
-    if (n.dbl) continue;
-    const gap = notes[i + 1].b - n.b;
-    if (gap >= 2 && n.s >= sMed * 0.8 && R() < 0.75) n.d = Math.min(4, gap - 1);
-  }
+  // Antes las largas se ponían al azar en los huecos (gap >= 2 pulsos). Ahora salen de los sonidos largos (findHolds).
   return {
     format: 1, kind, difficulty: diff, auto: true,
     tempo: { bpm: Math.round(an.bpm * 100) / 100, beats: an.beatTimes.map((t) => Math.round(t * 1e4) / 1e4) },

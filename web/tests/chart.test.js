@@ -80,3 +80,27 @@ test('recortar el tema: corre los tiempos y saca las fichas de afuera', () => {
     assert.equal(cutChart(chart, null), chart);
   }
 });
+
+test('fichas automáticas: siguen el patrón de cumbia y sostienen los sonidos largos', async () => {
+  const sr = 22050, spb = 60 / 95, beats = 48, x = new Float32Array(Math.ceil(sr * (beats * spb + 1)));
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const add = (b, len, fn) => { const i0 = Math.round((0.35 + b * spb) * sr); for (let i = 0; i < len * sr && i0 + i < x.length; i++) x[i0 + i] += fn(i / sr); };
+  const largas = [];
+  for (let b = 0; b < beats; b++) {
+    add(b, 0.2, (t) => 0.5 * Math.sin(2 * Math.PI * 60 * t) * Math.exp(-t * 18));
+    for (const [o, g, l] of [[0, 0.22, 0.16], [0.5, 0.14, 0.06], [0.75, 0.14, 0.06]]) add(b + o, l, (t) => g * rnd() * Math.exp(-t * 3 / l));
+    if (b % 8 === 4 && b < beats - 4) {
+      largas.push(b);
+      add(b, 3 * spb, (t) => 0.13 * Math.min(1, t / 0.01) * [1, 2, 3, 4].reduce((m, h) => m + Math.sin(2 * Math.PI * 587 * h * t) / h, 0));
+    }
+  }
+  const an = await analyze([x], sr), corrido = Math.round((an.beatTimes[0] - 0.35) / spb);
+  for (const d of [0, 1, 2]) {
+    const c = buildChart(an, d);
+    assert.deepEqual(validate(c), [], 'dificultad ' + d);
+    // nada en la semicorchea donde no suena nada
+    assert.equal(c.notes.filter((n) => n.b % 1 === 0.25).length, 0);
+    assert.ok(c.notes.filter((n) => n.b % 1 === 0).length > beats * 0.6);
+    for (const b of largas) assert.ok(c.notes.some((n) => n.b + corrido === b && n.d >= 2 && n.d <= 3), `larga en ${b}, dificultad ${d}`);
+  }
+});

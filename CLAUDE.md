@@ -34,7 +34,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | --- | --- |
 | `web/src/engine.js` | Motor del juego (canvas, toques, reglas, puntaje). No sabe de audio ni de red. |
 | `web/src/chart.js` | Formato de fichas v1 (pulsos, carril, duración) y validación. |
-| `web/src/autochart.js` | Fichas automáticas en el celular cuando un tema aún no tiene fichas hechas en el PC. |
+| `web/src/autochart.js` | Fichas automáticas en el celular cuando un tema aún no tiene fichas hechas en el PC: caen en los golpes fuertes y en el patrón que se repite (con preferencia por el de cumbia), y los sonidos largos salen como fichas largas. |
 | `web/src/audio.js` | Mezclador por pistas y caché de audio en el celular (Cache Storage). |
 | `web/src/play.js` | Partidas: solo, batalla en un celu, versus online, dúo online. |
 | `web/src/net.js` | Salas con Supabase Realtime (canales privados, presencia, sincronización de reloj). |
@@ -67,7 +67,7 @@ Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - El login con Google ya funciona. Falta probar el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- `v1.3.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- `v1.4.0` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
 - El APK 1.0.0 está armado y firmado (`android/LEEME.md`). Diego lo probó en su celular y corre bien. Falta quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado
