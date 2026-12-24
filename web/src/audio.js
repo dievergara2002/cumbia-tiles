@@ -72,6 +72,8 @@ export function cutBuffer(buf, cut, fadeOut = 0.03) {
   return out;
 }
 
+export const END_FADE = 0.5; // segundos que demora la música en apagarse al terminar un tema
+
 export class Mixer {
   constructor() {
     this.ac = ctx();
@@ -97,11 +99,21 @@ export class Mixer {
       const s = this.ac.createBufferSource();
       s.buffer = t.buf; s.loop = loop;
       if (loop) { s.loopStart = 0; s.loopEnd = this.duration; }
-      s.connect(t.gain); s.start(at);
+      // antes: s.connect(t.gain)
+      s.connect(loop ? t.gain : this.#ending(t.gain, at + t.buf.duration)); s.start(at);
       t.src = s;
     }
     this.lastT = -99; this.lastCt = -1;
     this.segs = [{ s: 0, at, rate: 1 }]; this.old = []; this.rate = 1;
+  }
+  // Volumen que se apaga de a poco en el último medio segundo del tema (END_FADE). Va aparte del volumen de la
+  // pista, que en el dúo se prende y se apaga con los errores.
+  #ending(gain, end) {
+    const g = this.ac.createGain();
+    g.gain.setValueAtTime(1, Math.max(0, end - END_FADE));
+    g.gain.linearRampToValueAtTime(0, Math.max(0, end));
+    g.connect(gain);
+    return g;
   }
   // Segundos reales que tarda un tramo en avanzar `d` segundos del tema, y al revés. Un tramo va a `rate`, o
   // sube de a poco hasta `to` durante `T` segundos reales.
@@ -127,7 +139,7 @@ export class Mixer {
       if (t.src) this.old.push({ src: t.src, gain: t.gain });
       const s = this.ac.createBufferSource(), gain = this.ac.createGain();
       s.buffer = t.buf; s.playbackRate.value = rate; // si sube de a poco, se programa más abajo
-      s.connect(gain); gain.connect(this.master);
+      s.connect(this.#ending(gain, on + Mixer.#realFor(up, t.buf.duration))); gain.connect(this.master); // antes: s.connect(gain)
       const slept = Math.max(0, now - on), late = Mixer.#ahead(up, slept); // antes: (now - on) * rate
       if (up.T > slept) {
         s.playbackRate.setValueAtTime(rate + (to - rate) * slept / up.T, Math.max(on, now));
@@ -137,7 +149,7 @@ export class Mixer {
       if (late < t.buf.duration) s.start(Math.max(on, now), late);
       t.src = late < t.buf.duration ? s : null; t.gain = gain;
     }
-    if (gap) this.old.splice(0).forEach((o) => this.#fade(o, 0.8));
+    if (gap) this.old.splice(0).forEach((o) => this.#fade(o, END_FADE));
     return from + gap * rate;
   }
   #fade(o, fade) {

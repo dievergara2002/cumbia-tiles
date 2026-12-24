@@ -3,7 +3,7 @@
 // Une el motor (engine.js), el audio (audio.js) y la sala (net.js).
 // =====================================================================
 import { Game } from './engine.js';
-import { Mixer, loadBuffer, cutBuffer, ctx } from './audio.js';
+import { Mixer, loadBuffer, cutBuffer, ctx, END_FADE } from './audio.js';
 import { toPlayNotes, tempoFns, lookFor, cutChart } from './chart.js';
 import { audioUrl, saveScore, saveDuel, ranking } from './supa.js';
 import { HIT_Y, VERSUS, LAPS, lapRate, COL, REACTIONS, KINDS, DIFFS } from './config.js';
@@ -125,7 +125,7 @@ async function rankingHTML(chartId, myId) {
 // =====================================================================
 export async function playLocal({ song, chart: full, chartId, diff, two, me, onExit, once = two }) {
   const chart = cutChart(full, song.cut);
-  const tracks = await loadTracks(song, ['mix'], 1.2);
+  const tracks = await loadTracks(song, ['mix']); // antes: ..., 1.2); ahora el final lo apaga el Mixer
   const mixer = new Mixer(); mixer.offsetMs = settings.offsetMs;
   mixer.add('mix', tracks.mix);
   const notes = toPlayNotes(chart), look = lookFor(notes, diff);
@@ -164,7 +164,7 @@ export async function playLocal({ song, chart: full, chartId, diff, two, me, onE
     },
     onEvent: (e) => { if (e.type === 'miss') lostLife(); /* antes: && game.players.every((p) => !p.alive) */ if (e.type === 'dead') mixer.stop(0.6); },
     onEnd: async (g) => {
-      mixer.stop(0.8);
+      mixer.stop(END_FADE); // antes: 0.8
       if (!laps || g.players.every((p) => !p.alive)) applaud(); // al salir desde la pausa con vueltas listas ya sonaron
       const again = { label: two ? 'Revancha' : 'Otra vez', go: () => playLocal({ song, chart: full, chartId, diff, two, me, onExit, once }) };
       const back = { label: 'Menú', go: onExit };
@@ -322,7 +322,7 @@ export async function playDuo({ room, song, myInst, partnerInst, chart: full, ch
       bubbles.forEach((b) => { const a = 1 - (now - b.at) / 2; if (a <= 0) return; c.globalAlpha = a; c.textAlign = 'center'; c.font = '28px Bungee, Impact, sans-serif'; c.fillStyle = COL.yel; c.fillText(b.txt, W / 2, H * 0.4 - (1 - a) * 40); c.globalAlpha = 1; });
     },
     onEnd: async (g) => {
-      mixer.stop(0.8); clearInterval(tick); unwatch(); applaud();
+      mixer.stop(END_FADE); /* antes: 0.8 */ clearInterval(tick); unwatch(); applaud();
       const p = g.players[0];
       room.send('state', { score: p.score, done: true });
       // antes: siempre 700 ms. Ahora espera los puntos finales del otro (hasta 3 s), para que el ganador sea el correcto
