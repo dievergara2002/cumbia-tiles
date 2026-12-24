@@ -191,7 +191,7 @@ async function renderMembers() {
   const nameOf = (email) => reqs.find((r) => r.email === email)?.name || email;
   // mismo nombre que un jugador aceptado: es él desde otro celular (o alguien que se hace pasar por él)
   const twin = (r) => reqs.some((o) => o.status === 'accepted' && o.user_id !== r.user_id && emailSlug(o.email) === emailSlug(r.email));
-  $('aRequests').innerHTML = reqs.filter((r) => r.status !== 'accepted').sort((a, b) => (a.status > b.status) - (a.status < b.status)).map((r) => `<li class="arow"><div><strong>${esc(r.name)}</strong> <small>${r.status === 'pending' ? new Date(r.created_at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : 'rechazado'}</small>${twin(r) ? '<br><small>Ya hay un jugador con este nombre. Pregúntale antes si es él desde otro celular.</small>' : ''}</div>
+  $('aRequests').innerHTML = reqs.filter((r) => r.status !== 'accepted').sort((a, b) => (a.status > b.status) - (a.status < b.status)).map((r) => `<li class="arow"><div><strong>${esc(r.name)}</strong> <small>${r.status === 'pending' ? new Date(r.created_at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : 'rechazado'}</small>${twin(r) ? '<br><small>Ya hay un jugador con este nombre. Si lo aceptas, sus puntos pasan a este celular y la cuenta anterior se borra para siempre. Pregúntale antes si es él.</small>' : ''}</div>
     <div class="acts"><button class="btn small" data-ok="${r.user_id}">Aceptar</button>${r.status === 'pending' ? `<button class="btn small ghost" data-no="${r.user_id}">Rechazar</button>` : ''}</div></li>`).join('')
     || '<li class="note">Nadie está esperando.</li>';
   pushState();
