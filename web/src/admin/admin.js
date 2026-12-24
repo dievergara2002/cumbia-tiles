@@ -35,6 +35,7 @@ async function renderSongs() {
     }).join(' ');
     return `<li class="arow"><div><strong>${esc(s.title)}</strong> <small>${esc(s.artist || '')} · ${s.duration ? fmt(songLen(s)) + (s.cut ? ' (recortada)' : '') : ''}</small><div>${chips}</div></div>
       <div class="acts"><button class="btn small" data-edit="${s.id}">Editar fichas</button>
+      <button class="btn small ghost" data-name="${s.id}">Cambiar nombre</button>
       <button class="btn small ghost" data-pub="${s.id}">${s.published ? 'Ocultar' : 'Publicar'}</button>
       <button class="btn small ghost" data-del="${s.id}">Borrar</button></div></li>`;
   }).join('') || '<li class="note">Sin temas todavía.</li>';
@@ -42,10 +43,17 @@ async function renderSongs() {
 }
 $('aSongs').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  const song = ctx.songs.find((s) => s.id === (b.dataset.edit || b.dataset.pub || b.dataset.del));
+  const song = ctx.songs.find((s) => s.id === (b.dataset.edit || b.dataset.name || b.dataset.pub || b.dataset.del));
   if (b.dataset.edit) {
     const { openEditor } = await import('./editor.js');
     openEditor({ song, back: () => { show('admin'); tab('songs'); } });
+  }
+  if (b.dataset.name) {
+    const title = (prompt('Nombre de la canción', song.title) || '').trim();
+    if (!title || title === song.title) return;
+    // el slug no cambia: es el que une la canción con su audio y sus fichas
+    const { error } = await sb.from('songs').update({ title }).eq('id', song.id);
+    if (error) toast(error.message); else { toast('Nombre cambiado'); renderSongs(); }
   }
   if (b.dataset.pub) {
     const { error } = await sb.from('songs').update({ published: !song.published }).eq('id', song.id);
