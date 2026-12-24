@@ -77,6 +77,21 @@ export function lookFor(notes, diff) {
   return HIT_Y / Math.max(min, Math.min(max, TILE_H / rowGap(notes)));
 }
 
+// Recorte del tema: cut = { a, b } en segundos del audio original (null = completo).
+// Las fichas se guardan siempre con los tiempos del audio original; recién al jugar se corren.
+export function cutChart(chart, cut) {
+  if (!cut) return chart;
+  const { toSec, toBeat } = tempoFns(chart.tempo), end = toBeat(cut.b);
+  const tempo = { ...chart.tempo, offset: (chart.tempo.offset || 0) - cut.a };
+  if (chart.tempo.beats) tempo.beats = chart.tempo.beats.map((t) => t - cut.a);
+  const notes = chart.notes
+    .filter((n) => toSec(n.b) >= cut.a - 0.01 && toSec(n.b) < cut.b - 0.05)
+    .map((n) => (n.b + n.d > end ? { ...n, d: end - n.b } : n));
+  return { ...chart, tempo, notes };
+}
+// Lo que dura el tema al jugarlo
+export const songLen = (song) => (song.cut ? song.cut.b - song.cut.a : song.duration);
+
 export function sortNotes(notes) {
   return notes.sort((a, b) => a.b - b.b || a.l - b.l);
 }

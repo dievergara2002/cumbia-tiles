@@ -1,7 +1,7 @@
 // Pruebas del formato de fichas y del armado automático: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tempoFns, toPlayNotes, validate, rowGap, lookFor } from '../src/chart.js';
+import { tempoFns, toPlayNotes, cutChart, validate, rowGap, lookFor } from '../src/chart.js';
 import { analyze, buildChart } from '../src/autochart.js';
 
 test('tempo constante: pulso ↔ segundos', () => {
@@ -67,4 +67,16 @@ test('tamaño y velocidad de las fichas salen del tema', () => {
   // nunca más rápido ni más lento que los límites de la dificultad
   assert.ok(Math.abs(lookFor(cada(0.1), 2) - 0.8 / 1.4) < 1e-9);
   assert.ok(Math.abs(lookFor(cada(2), 0) - 0.8 / 0.45) < 1e-9);
+});
+
+test('recortar el tema: corre los tiempos y saca las fichas de afuera', () => {
+  const beats = Array.from({ length: 41 }, (_, i) => 0.3 + i * 0.5);
+  for (const tempo of [{ bpm: 120, offset: 0.3 }, { bpm: 120, beats }]) {
+    const chart = { format: 1, kind: 'solo', difficulty: 1, tempo, notes: [{ b: 2, l: 0, d: 0 }, { b: 10, l: 1, d: 0 }, { b: 19, l: 2, d: 4 }, { b: 20, l: 3, d: 0 }] };
+    const out = toPlayNotes(cutChart(chart, { a: 5.3, b: 10.3 }));
+    assert.deepEqual(out.map((n) => n.lane), [1, 2]);
+    assert.ok(Math.abs(out[0].t) < 1e-6);
+    assert.ok(Math.abs(out[1].t + out[1].dur - 5) < 1e-6);
+    assert.equal(cutChart(chart, null), chart);
+  }
 });

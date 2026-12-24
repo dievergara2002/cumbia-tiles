@@ -5,7 +5,7 @@
 import { sb } from '../supa.js';
 import { APP_VERSION, KINDS, DIFFS } from '../config.js';
 import { $, esc, fmt, show, busy, unbusy, toast } from '../ui.js';
-import { validate } from '../chart.js';
+import { validate, songLen } from '../chart.js';
 
 let ctx = null;
 
@@ -33,7 +33,7 @@ async function renderSongs() {
       if (!cs.length && k !== 'solo' && !s.stems?.[k]) return '';
       return `<span class="tag">${KINDS[k]} ${DIFFS.map((_, d) => { const c = cs.find((x) => x.difficulty === d); return c ? (c.published ? '●' : '◐') : '○'; }).join('')}</span>`;
     }).join(' ');
-    return `<li class="arow"><div><strong>${esc(s.title)}</strong> <small>${esc(s.artist || '')} · ${s.duration ? fmt(s.duration) : ''}</small><div>${chips}</div></div>
+    return `<li class="arow"><div><strong>${esc(s.title)}</strong> <small>${esc(s.artist || '')} · ${s.duration ? fmt(songLen(s)) + (s.cut ? ' (recortada)' : '') : ''}</small><div>${chips}</div></div>
       <div class="acts"><button class="btn small" data-edit="${s.id}">Editar fichas</button>
       <button class="btn small ghost" data-pub="${s.id}">${s.published ? 'Ocultar' : 'Publicar'}</button>
       <button class="btn small ghost" data-del="${s.id}">Borrar</button></div></li>`;

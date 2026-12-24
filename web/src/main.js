@@ -8,6 +8,7 @@ import { sb, configured, whoAmI, loginGoogle, sendEmailCode, verifyEmailCode, lo
 import { $, esc, fmt, show, busy, unbusy, toast, settings, saveSettings } from './ui.js';
 import { loadBuffer, decode, ctx } from './audio.js';
 import { analyzeBuffer, buildChart } from './autochart.js';
+import { songLen } from './chart.js';
 import { playLocal, playVersus, playDuo } from './play.js';
 import { Room, newCode } from './net.js';
 
@@ -77,7 +78,7 @@ function renderSongs() {
   $('songs').innerHTML = S.songs.map((s) => {
     const marks = DIFFS.map((_, d) => (hasChart(s, 'solo', d) ? '●' : '○')).join('');
     return `<li><button class="song${s.id === S.sel ? ' on' : ''}" data-id="${s.id}"><strong>${esc(s.title)}</strong>
-      <small>${esc(s.artist || '')}${s.duration ? ' · ' + fmt(s.duration) : ''} · fichas ${marks}${s.published ? '' : ' · borrador'}</small></button></li>`;
+      <small>${esc(s.artist || '')}${s.duration ? ' · ' + fmt(songLen(s)) : ''} · fichas ${marks}${s.published ? '' : ' · borrador'}</small></button></li>`;
   }).join('') || '<li class="note">Todavía no hay temas. El administrador los sube desde su panel.</li>';
   for (const [i, el] of document.querySelectorAll('input[name=diff]').entries()) el.checked = i === settings.diff;
   for (const el of document.querySelectorAll('input[name=lives]')) el.checked = +el.value === settings.lives;

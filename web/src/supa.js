@@ -49,7 +49,7 @@ export async function saveNickname(id, nickname) {
 export async function listSongs() {
   const { data, error } = await sb
     .from('songs')
-    .select('id, slug, title, artist, bpm, duration, mix_path, stems, published, charts(id, kind, difficulty, published)')
+    .select('id, slug, title, artist, bpm, duration, mix_path, stems, cut, published, charts(id, kind, difficulty, published)')
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;

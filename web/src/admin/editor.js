@@ -21,8 +21,8 @@
 // =====================================================================
 import { sb, audioUrl } from '../supa.js';
 import { KINDS, DIFFS, LANES, COL } from '../config.js';
-import { $, esc, show, busy, unbusy, toast } from '../ui.js';
-import { tempoFns, validate, emptyChart, sortNotes } from '../chart.js';
+import { $, esc, fmt, show, busy, unbusy, toast } from '../ui.js';
+import { tempoFns, validate, emptyChart, sortNotes, cutChart } from '../chart.js';
 import { loadBuffer, decode, Mixer, ctx } from '../audio.js';
 import { analyzeBuffer, buildChart } from '../autochart.js';
 
@@ -30,7 +30,7 @@ const E = {
   song: null, kind: 'solo', diff: 1, chart: null, chartId: null, sel: new Set(),
   undo: [], redo: [], clip: [], ppb: 90, view: -1, snap: 0.25,
   buf: null, peaks: null, mixer: null, playing: false, head: 0, playFrom: 0, playStart: 0,
-  rec: false, held: {}, take: null, takeNotes: new Set(), multi: false, touch: null, an: null, saved: '[]', leave: false, drag: null, tic: true, lastTic: -1, dirty: true, back: null, local: false,
+  cut: null, rec: false, held: {}, take: null, takeNotes: new Set(), multi: false, touch: null, an: null, saved: '[]', leave: false, drag: null, tic: true, lastTic: -1, dirty: true, back: null, local: false,
 };
 const cv = $('edCv'), c2 = cv.getContext('2d');
 const RULER = 26, ROWH = 54;
@@ -48,7 +48,7 @@ export async function openEditor({ song, back }) {
     .map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('edTitle').textContent = song ? song.title : 'Editor local (sin servidor)';
   E.kind = $('edKind').value; E.diff = +$('edDiff').value;
-  setRec(false); setMulti(false);
+  setRec(false); setMulti(false); setCut(song?.cut || null);
   resize();
   if (song) await loadAll(); else { E.chart = emptyChart(E.kind, E.diff); refresh(); E.saved = full(); }
   requestAnimationFrame(frame);
@@ -261,7 +261,8 @@ cv.addEventListener('touchmove', (e) => {
     // for (const s of t.moves) { s.n.b = Math.max(0, s.b + db); s.n.l = Math.max(0, Math.min(LANES - 1, s.l + dl)); }
     if (t.axis === 'x') moveSet(t.moves, snapB((x - t.x) / E.ppb), 0);
     else moveSet(t.moves, 0, Math.round((y - t.y) / ROWH));
-  } else if (!E.playing) E.view = Math.max(-1, t.view - (x - t.x) / E.ppb);
+  // } else if (!E.playing) E.view = (antes no se podía correr mientras sonaba)
+  } else { if (E.playing) { stop(); t.view = E.view; t.x = x; } E.view = Math.max(-1, t.view - (x - t.x) / E.ppb); }
   E.dirty = true;
 }, { passive: false });
 cv.addEventListener('touchend', (e) => {
@@ -372,6 +373,10 @@ const playTime = () => (E.playing ? E.playFrom + (E.mixer.ac.currentTime - E.pla
 function play() {
   if (!E.buf) return toast('Carga un audio primero');
   ctx();
+  // Al final vuelve al principio; y si corriste la línea de tiempo, parte desde lo que estás viendo
+  if (E.head >= (E.cut?.b ?? E.buf.duration) - 0.1 && E.head <= (E.cut?.b ?? E.buf.duration) + 0.1) seek(E.cut?.a || 0);
+  const hx = xOf(T().toBeat(E.head));
+  if (hx < 0 || hx > cv.clientWidth) E.head = Math.max(0, Math.min(E.buf.duration - 0.2, T().toSec(bOf(0))));
   E.mixer = new Mixer(); E.mixer.add('ref', E.buf);
   const ac = E.mixer.ac, at = ac.currentTime + 0.05;
   const src = ac.createBufferSource(); src.buffer = E.buf; src.connect(E.mixer.tracks.ref.gain);
@@ -385,6 +390,48 @@ function stop() {
   E.head = playTime(); E.playing = false; E.mixer.stop();
   $('edPlay').textContent = 'Reproducir';
 }
+// Salta a un momento del tema. Si estaba sonando, sigue sonando desde ahí.
+function seek(t) {
+  if (!E.buf) return;
+  const was = E.playing; stop();
+  E.head = Math.max(0, Math.min(E.buf.duration - 0.2, t));
+  E.view = Math.max(-1, T().toBeat(E.head) - cv.clientWidth / E.ppb * 0.2); E.dirty = true;
+  if (was) play();
+}
+$('edStart').onclick = () => seek(E.cut?.a || 0);
+$('edBack5').onclick = () => seek(playTime() - 5);
+$('edFwd5').onclick = () => seek(playTime() + 5);
+let seeking = null; // barra del tema: mientras se arrastra no suena; al soltar sigue
+$('edSeek').oninput = () => { if (!seeking) { seeking = { was: E.playing }; stop(); } seek(+$('edSeek').value); };
+$('edSeek').onchange = () => { const s = seeking; seeking = null; if (s?.was) play(); };
+
+// ---------- acortar el tema ----------
+// No toca el MP3 ni borra fichas: solo guarda qué pedazo se juega (songs.cut), para todas las dificultades.
+function setCut(cut) {
+  E.cut = cut; E.dirty = true;
+  $('edCutInfo').textContent = cut ? `Se juega de ${fmt(cut.a)} a ${fmt(cut.b)} (dura ${fmt(cut.b - cut.a)})` : 'Se juega completa';
+  $('edCutAll').disabled = !cut;
+}
+async function saveCut(cut, ok) {
+  if (E.song) {
+    const { error } = await sb.from('songs').update({ cut }).eq('id', E.song.id);
+    if (error) return toast('No se pudo guardar el recorte: ' + error.message);
+    E.song.cut = cut;
+  }
+  setCut(cut); toast(ok);
+}
+function cutHere(side) {
+  if (!E.buf) return toast('Carga un audio primero');
+  // al pulso más cercano, para que el corte caiga con el ritmo
+  const at = Math.max(0, Math.min(E.buf.duration, T().toSec(Math.round(T().toBeat(playTime())))));
+  const cut = { a: 0, b: E.buf.duration, ...E.cut, [side]: Math.round(at * 1000) / 1000 };
+  if (cut.b - cut.a < 10) return toast('Tiene que quedar de al menos 10 segundos: muévete a otra parte y prueba de nuevo');
+  stop(); saveCut(cut, `Listo, ahora dura ${fmt(cut.b - cut.a)}`);
+}
+$('edCutA').onclick = () => cutHere('a');
+$('edCutB').onclick = () => cutHere('b');
+$('edCutAll').onclick = () => saveCut(null, 'La canción vuelve a ir completa');
+
 $('edPlay').onclick = () => { E.playing ? stop() : play(); if (!FINGERS) cv.focus(); };
 
 function tic(ac) {
@@ -407,6 +454,7 @@ function frame() {
     const w = cv.clientWidth / E.ppb;
     if (tb > E.view + w * 0.8 || tb < E.view) E.view = tb - w * 0.2;
     if (E.buf && t > E.buf.duration) stop();
+    else if (E.cut && E.playFrom < E.cut.b && t >= E.cut.b) { stop(); E.head = E.cut.b; } // termina donde termina la partida
     E.dirty = true;
   }
   if (E.dirty) { draw(); E.dirty = false; }
@@ -464,6 +512,15 @@ function draw() {
     c2.font = '700 13px Rubik, sans-serif'; const w = c2.measureText(txt).width + 16, x = Math.max(0, Math.min(W - w, xOf(n.b) - w / 2));
     c2.fillStyle = COL.yel; c2.fillRect(x, 0, w, RULER - 2); c2.fillStyle = COL.bg; c2.fillText(txt, x + 8, 17);
   }
+  // lo que queda fuera del recorte se ve oscuro
+  if (E.cut) {
+    const xa = xOf(tf.toBeat(E.cut.a)), xb = xOf(tf.toBeat(E.cut.b));
+    c2.fillStyle = 'rgba(0,0,0,.6)';
+    if (xa > 0) c2.fillRect(0, RULER, Math.min(W, xa), ROWH * LANES);
+    if (xb < W) c2.fillRect(Math.max(0, xb), RULER, W, ROWH * LANES);
+  }
+  if (E.buf && !seeking) { $('edSeek').max = E.buf.duration; $('edSeek').value = playTime(); }
+  $('edTime').textContent = E.buf ? `${fmt(playTime())} / ${fmt(E.buf.duration)}` : '';
   // cabezal
   const hx = xOf(tf.toBeat(playTime()));
   c2.fillStyle = COL.grn; c2.fillRect(hx, 0, 2, RULER + ROWH * LANES);
@@ -520,7 +577,8 @@ $('edTest').onclick = async () => {
   if (!E.chart.notes.length) return toast('No hay fichas');
   stop();
   const { playLocal } = await import('../play.js');
-  const song = E.song || { title: 'Prueba', local: { mix: E.buf } };
+  if (!cutChart(E.chart, E.cut).notes.length) return toast('No quedan fichas en el pedazo elegido');
+  const song = { ...(E.song || { title: 'Prueba', local: { mix: E.buf } }), cut: E.cut };
   await playLocal({ song, chart: E.chart, chartId: null, diff: E.diff, two: false, me: null, onExit: () => { show('editor'); resize(); E.dirty = true; requestAnimationFrame(frame); } });
 };
 

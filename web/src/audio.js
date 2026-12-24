@@ -56,6 +56,22 @@ export function decode(data) {
   });
 }
 
+// Copia solo el pedazo { a, b } (segundos), con entrada y salida suaves para que no suene un golpe
+export function cutBuffer(buf, cut, fadeOut = 0.03) {
+  if (!cut) return buf;
+  const sr = buf.sampleRate, i0 = Math.max(0, Math.round(cut.a * sr)), i1 = Math.min(buf.length, Math.round(cut.b * sr));
+  if (i1 - i0 < sr) return buf; // recorte inválido (por ejemplo, cambiaron el audio): suena completo
+  const out = ctx().createBuffer(buf.numberOfChannels, i1 - i0, sr);
+  const nIn = Math.round(0.02 * sr), nOut = Math.min(i1 - i0, Math.round(fadeOut * sr));
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c).slice(i0, i1);
+    for (let i = 0; i < nIn; i++) d[i] *= i / nIn;
+    for (let i = 0; i < nOut; i++) d[d.length - 1 - i] *= i / nOut;
+    out.copyToChannel(d, c);
+  }
+  return out;
+}
+
 export class Mixer {
   constructor() {
     this.ac = ctx();

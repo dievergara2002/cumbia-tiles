@@ -48,6 +48,7 @@ create table if not exists public.songs (
   duration    numeric,
   mix_path    text not null,
   stems       jsonb not null default '{}'::jsonb,
+  cut         jsonb, -- pedazo que se juega: {"a": segundo inicial, "b": segundo final}; null = completo
   published   boolean not null default false,
   created_at  timestamptz not null default now()
 );

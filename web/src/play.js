@@ -3,8 +3,8 @@
 // Une el motor (engine.js), el audio (audio.js) y la sala (net.js).
 // =====================================================================
 import { Game } from './engine.js';
-import { Mixer, loadBuffer, ctx } from './audio.js';
-import { toPlayNotes, tempoFns, lookFor } from './chart.js';
+import { Mixer, loadBuffer, cutBuffer, ctx } from './audio.js';
+import { toPlayNotes, tempoFns, lookFor, cutChart } from './chart.js';
 import { audioUrl, saveScore, ranking } from './supa.js';
 import { HIT_Y, VERSUS, COL, REACTIONS, KINDS, DIFFS } from './config.js';
 import { $, esc, busy, unbusy, settings } from './ui.js';
@@ -12,7 +12,7 @@ import { $, esc, busy, unbusy, settings } from './ui.js';
 const cv = () => $('cv');
 
 // ---------- carga de audio ----------
-async function loadTracks(song, names) {
+async function loadTracks(song, names, fadeOut) {
   const out = {};
   for (let i = 0; i < names.length; i++) {
     const name = names[i];
@@ -23,6 +23,7 @@ async function loadTracks(song, names) {
     out[name] = await loadBuffer(() => audioUrl(path), (f) => { $('busyB').style.width = Math.round(((i + f) / names.length) * 100) + '%'; }, path);
   }
   unbusy();
+  for (const n of Object.keys(out)) out[n] = cutBuffer(out[n], song.cut, fadeOut);
   return out;
 }
 
@@ -73,8 +74,9 @@ async function rankingHTML(chartId, myId) {
 // =====================================================================
 // SOLO o BATALLA EN UN CELULAR
 // =====================================================================
-export async function playLocal({ song, chart, chartId, diff, two, me, onExit }) {
-  const tracks = await loadTracks(song, ['mix']);
+export async function playLocal({ song, chart: full, chartId, diff, two, me, onExit }) {
+  const chart = cutChart(full, song.cut);
+  const tracks = await loadTracks(song, ['mix'], 1.2);
   const mixer = new Mixer(); mixer.offsetMs = settings.offsetMs;
   mixer.add('mix', tracks.mix);
   const notes = toPlayNotes(chart), look = lookFor(notes, diff);
@@ -90,7 +92,7 @@ export async function playLocal({ song, chart, chartId, diff, two, me, onExit })
     onEvent: (e) => { if (e.type === 'dead' && game.players.every((p) => !p.alive)) mixer.stop(0.6); },
     onEnd: async (g) => {
       mixer.stop(0.8);
-      const again = { label: two ? 'Revancha' : 'Otra vez', go: () => playLocal({ song, chart, chartId, diff, two, me, onExit }) };
+      const again = { label: two ? 'Revancha' : 'Otra vez', go: () => playLocal({ song, chart: full, chartId, diff, two, me, onExit }) };
       const back = { label: 'Menú', go: onExit };
       if (!two) {
         const p = g.players[0], st = Game.stars(p), full = p.alive && p.cnt.m === 0;
@@ -111,7 +113,7 @@ export async function playLocal({ song, chart, chartId, diff, two, me, onExit })
   // pausa
   $('pause').onclick = () => { game.paused = true; mixer.pause(); $('pmenu').classList.remove('hide'); };
   $('resume').onclick = () => { $('pmenu').classList.add('hide'); mixer.resume().then(() => { game.paused = false; }); };
-  $('restart').onclick = () => { $('pmenu').classList.add('hide'); game.stop(); mixer.stop(); playLocal({ song, chart, chartId, diff, two, me, onExit }); };
+  $('restart').onclick = () => { $('pmenu').classList.add('hide'); game.stop(); mixer.stop(); playLocal({ song, chart: full, chartId, diff, two, me, onExit }); };
   $('quit').onclick = () => { $('pmenu').classList.add('hide'); game.stop(); mixer.stop(); leaveGame(); onExit(); };
   document.onvisibilitychange = () => { if (document.hidden && game.on && !game.paused) $('pause').onclick(); };
 
@@ -127,7 +129,8 @@ export async function playLocal({ song, chart, chartId, diff, two, me, onExit })
 // La velocidad sube cada VERSUS.rampEvery segundos. Pierde el primero que
 // llega a VERSUS.maxErrors errores.
 // =====================================================================
-export async function playVersus({ room, song, charts, startAt, me, onExit }) {
+export async function playVersus({ room, song, charts: fulls, startAt, me, onExit }) {
+  const charts = fulls.map((c) => cutChart(c, song.cut));
   const tracks = await loadTracks(song, ['mix']);
   const D = tracks.mix.duration;
   const mixer = new Mixer(); mixer.offsetMs = settings.offsetMs;
@@ -187,9 +190,10 @@ export async function playVersus({ room, song, charts, startAt, me, onExit }) {
 // Cada uno toca su instrumento. Si fallas, tu instrumento deja de sonar
 // (para ti y para tu compañero) hasta que vuelvas a acertar.
 // =====================================================================
-export async function playDuo({ room, song, myInst, partnerInst, chart, chartId, diff, startAt, me, onExit }) {
+export async function playDuo({ room, song, myInst, partnerInst, chart: full, chartId, diff, startAt, me, onExit }) {
+  const chart = cutChart(full, song.cut);
   const names = ['teclado', 'percusion', 'bajo', 'guiro', 'resto'].filter((n) => song.stems?.[n] || song.local?.[n]);
-  const tracks = await loadTracks(song, names);
+  const tracks = await loadTracks(song, names, 1.2);
   const mixer = new Mixer(); mixer.offsetMs = settings.offsetMs;
   for (const [n, b] of Object.entries(tracks)) mixer.add(n, b);
   const notes = toPlayNotes(chart);
