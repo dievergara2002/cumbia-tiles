@@ -11,6 +11,13 @@ h1, h2, .big, .code, .score { font-family: Bungee, Impact, system-ui, sans-serif
 .screen.wide { max-width: 1200px; }
 .hero { position: relative; height: clamp(220px, 38vh, 320px); margin: 0 -16px; overflow: hidden; background: var(--pink); display: grid; place-items: end start; padding: 18px 16px; }
 .hero.small { height: 190px; }
+/* Portada con la imagen de Diego: completa al centro, y la misma imagen borrosa rellena los lados */
+.hero.portada { background: var(--bg); height: calc(clamp(220px, 38vh, 320px) + 42px); padding-bottom: 6px; }
+.hero.small.portada { height: 272px; }
+.portada img { position: absolute; inset: 0; width: 100%; height: calc(100% - 42px); object-fit: contain; }
+.portada .fondo { height: 100%; object-fit: cover; filter: blur(18px) brightness(.6); transform: scale(1.15); }
+#boot { min-height: 100vh; min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 0; text-align: center; color: var(--mut); }
+#boot img { display: block; width: min(100vw, 70vh); height: auto; }
 .lanes { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
 .lanes i { position: relative; border-left: 2px solid rgba(22, 8, 34, .25); overflow: hidden; }
 .lanes b { position: absolute; left: 4px; right: 4px; height: 34%; background: var(--bg); border-radius: 6px; animation: fall 2.4s linear infinite; }

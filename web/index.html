@@ -33,10 +33,17 @@
   </section>
 </main>
 
+<!-- Mientras se abre el juego: la imagen de Diego completa -->
+<main id="boot" class="screen"><img vite-ignore src="../../portada.jpg" alt="Cumbia Tiles"><p>Abriendo el juego…</p></main>
+
 <!-- Login -->
 <main id="login" class="screen hide">
+  <!-- Antes: portada rosada con las fichas cayendo
   <header class="hero"><div class="lanes" aria-hidden="true"><i><b style="animation-delay:-.3s"></b></i><i><b class="y" style="animation-delay:-1.5s"></b></i><i><b style="animation-delay:-.9s"></b></i><i><b style="animation-delay:-2.1s"></b></i></div>
     <div><h1><span>CUMBIA</span><span>TILES</span></h1><p class="tag">Solo para invitados.</p></div></header>
+  -->
+  <header class="hero portada"><img vite-ignore class="fondo" src="../../portada.jpg" alt="" aria-hidden="true"><img vite-ignore class="foto" src="../../portada.jpg" alt="Cumbia Tiles">
+    <p class="tag">Solo para invitados.</p></header>
   <section class="box">
     <form id="nameForm">
       <input id="lName" maxlength="16" autocomplete="username" autocapitalize="off" placeholder="tu nombre en el juego">
@@ -80,9 +87,14 @@
 
 <!-- Inicio -->
 <main id="home" class="screen hide">
+  <!-- Antes: portada rosada con las fichas cayendo
   <header class="hero small">
     <div class="lanes" aria-hidden="true"><i><b style="animation-delay:-.3s"></b></i><i><b class="y" style="animation-delay:-1.5s"></b></i><i><b style="animation-delay:-.9s"></b></i><i><b style="animation-delay:-2.1s"></b></i></div>
-    <div><h1><span>CUMBIA</span><span>TILES</span></h1><p class="tag">Hola, <span id="hello"></span></p></div>
+    <div><h1><span>CUMBIA</span><span>TILES</span></h1><p class="tag">Hola, <span></span></p></div>
+  </header>
+  -->
+  <header class="hero small portada"><img vite-ignore class="fondo" src="../../portada.jpg" alt="" aria-hidden="true"><img vite-ignore class="foto" src="../../portada.jpg" alt="Cumbia Tiles">
+    <p class="tag">Hola, <span id="hello"></span></p>
   </header>
   <section class="box">
     <div class="head"><h2>Temas</h2><button class="btn small" id="onlineBtn">Online</button></div>

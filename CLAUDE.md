@@ -30,6 +30,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Acortar tema | En el editor, "Empieza aquí" y "Termina aquí" guardan qué pedazo se juega (`songs.cut`, en segundos). El MP3 y las fichas quedan completos (con los tiempos del audio original) y `cutChart` / `cutBuffer` recortan recién al jugar. Vale para todas las dificultades. |
 | Vueltas | En solo, al terminar el tema con vidas parte otra vuelta 10 % más rápida, música y fichas juntas (`LAPS` en `config.js`), hasta quedarse sin vidas o terminar desde la pausa. En versus la música también sube 10 % por vuelta. Batalla en un celu, dúo y «Probar» del editor: una sola vuelta. |
 | Sonidos | `web/src/sonidos/`: 3 s de aplausos al completar una vuelta y al terminar una partida; un segundo de uno de tres audios (al azar, sin repetir hasta que salgan los tres) al perder una vida. |
+| Portada | La imagen de Diego, completa (sin recortar), al abrir el juego, en el login y en el inicio (`web/loader/portada.jpg`, la usan el cargador y todas las versiones desde v1.8.3). |
 | Extras | Ranking por tema, salas privadas con código de 4 letras, reacciones en la batalla. Sin tema de prueba. |
 
 ## Estructura
@@ -71,7 +72,7 @@ Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - El login con Google ya funciona. Falta probar el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- `v1.8.2` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- `v1.8.3` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
 - El APK 1.1.0 (ícono nuevo) está armado y firmado (`android/LEEME.md`). Diego lo probó en su celular y corre bien. Falta quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado

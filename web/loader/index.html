@@ -17,10 +17,14 @@
   main{height:100%;display:grid;place-items:center;text-align:center;padding:24px}
   h1{font:900 40px/1 Impact,system-ui,sans-serif;color:#ffe500;margin:0 0 8px}
   p{color:#c4add4}
+  main.portada{align-content:center;padding:0}
+  .portada img{display:block;margin:0 auto 14px;width:min(100vw,70vh);height:auto}
+  .portada p{margin:0;padding:0 24px}
 </style>
 </head>
 <body>
-<main><div><h1>CUMBIA TILES</h1><p id="msg">Cargando la versión del juego…</p></div></main>
+<!-- Antes: <main><div><h1>CUMBIA TILES</h1><p>Cargando la versión del juego…</p></div></main> -->
+<main class="portada"><div><img src="portada.jpg" alt="Cumbia Tiles"><p id="msg">Abriendo el juego…</p></div></main>
 <script>
 // Cargador: pregunta a Supabase qué versión está activa y abre esa carpeta (v/<versión>/).
 // Así, cambiar la versión activa desde el panel de administrador actualiza a todos.

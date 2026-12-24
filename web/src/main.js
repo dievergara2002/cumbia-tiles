@@ -85,7 +85,8 @@ $('nickSave').onclick = async () => {
 async function route() {
   if (!configured) { show('noConfig'); return; }
   clearTimeout(waitTimer);
-  busy('Entrando…', 0.3);
+  // busy('Entrando…', 0.3);
+  if ($('boot').classList.contains('hide')) busy('Entrando…', 0.3); // al abrir se ve la portada
   try { S.me = await whoAmI(); } catch (e) { S.me = null; }
   unbusy();
   if (!S.me) return show('login');
