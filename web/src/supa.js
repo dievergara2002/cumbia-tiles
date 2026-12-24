@@ -32,18 +32,24 @@ export function verifyEmailCode(email, token) {
 const NAME_DOMAIN = '@jugador.cumbia-tiles.invalid';
 export const isNameEmail = (email) => email.endsWith(NAME_DOMAIN);
 const nameToEmail = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + NAME_DOMAIN;
-// Diego quiere contraseñas desde 3 caracteres, pero Supabase exige 6: se guardan con este prefijo adelante.
-export const MIN_PASS = 3;
-const fullPass = (p) => 'ct-' + p;
+// Talla de Diego: la contraseña es de 3 caracteres o de 74, nada entremedio.
+// Supabase exige entre 6 y 72, así que se manda con un prefijo, y la de 74 va resumida (SHA-256).
+export const passOk = (p) => p.length === 3 || p.length === 74;
+export const PASS_MSG = 'No. Si no son 3, tienen que ser 74 caracteres';
+async function fullPass(p) {
+  if (p.length === 3) return 'ct-' + p;
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p));
+  return 'ct-' + [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 export async function cuentas(accion, datos = {}) {
-  if (datos.password) datos = { ...datos, password: fullPass(datos.password) };
+  if (datos.password) datos = { ...datos, password: await fullPass(datos.password) };
   const { data, error } = await sb.functions.invoke('cuentas', { body: { accion, ...datos } });
   if (error) throw new Error('No hay conexión con el servidor. Prueba de nuevo');
   if (data.error) throw new Error(data.error);
   return data;
 }
 export async function loginName(name, password) {
-  const { error } = await sb.auth.signInWithPassword({ email: nameToEmail(name), password: fullPass(password) });
+  const { error } = await sb.auth.signInWithPassword({ email: nameToEmail(name), password: await fullPass(password) });
   if (error) throw new Error(error.code === 'invalid_credentials' ? 'Nombre o contraseña incorrectos' : 'No se pudo entrar. Prueba de nuevo');
 }
 

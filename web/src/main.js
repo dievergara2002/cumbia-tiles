@@ -4,12 +4,12 @@
 // =====================================================================
 import './styles.css';
 import { APP_VERSION, DIFFS, KINDS, INSTRUMENTS } from './config.js';
-import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, MIN_PASS, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking } from './supa.js';
+import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, passOk, PASS_MSG, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking } from './supa.js';
 import { $, esc, fmt, show, busy, unbusy, toast, settings, saveSettings } from './ui.js';
 import { loadBuffer, decode, ctx } from './audio.js';
 import { analyzeBuffer, buildChart } from './autochart.js';
 import { songLen } from './chart.js';
-import { playLocal, playVersus, playDuo } from './play.js';
+import { playLocal, playVersus, playDuo, barney } from './play.js';
 import { Room, newCode } from './net.js';
 
 const S = { me: null, songs: [], sel: null, room: null, lobby: null };
@@ -34,7 +34,7 @@ $('gLogin').onclick = () => loginGoogle();
 async function enterName(create) {
   const name = $('lName').value.trim(), pass = $('lPass').value;
   if (name.length < 2) return toast('Escribe un nombre de al menos 2 letras');
-  if (pass.length < MIN_PASS) return toast(`La contraseña necesita al menos ${MIN_PASS} caracteres`);
+  if (!passOk(pass)) { barney(); return toast(PASS_MSG, 5000); }
   busy(create ? 'Creando tu cuenta…' : 'Entrando…', 0.4);
   try {
     if (create) await cuentas('crear', { name, password: pass });

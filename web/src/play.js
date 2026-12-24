@@ -77,6 +77,9 @@ function lostLife() {
   }).catch(() => {});
 }
 
+// Barney, para retar al que pone mal la contraseña
+export const barney = () => loadBuffer(vida1).then((buf) => { const s = ctx().createBufferSource(); s.buffer = buf; s.connect(ctx().destination); s.start(); }).catch(() => {});
+
 // ---------- pantalla de juego ----------
 function enterGame({ pausable, reactions }) {
   for (const u of [aplausosUrl, ...LOST]) loadBuffer(u).catch(() => {}); // se bajan mientras juega, para que suenen al tiro

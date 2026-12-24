@@ -18,7 +18,7 @@ Diego es el único administrador: sube los temas, arma las fichas y decide qué 
 | Instalación | Solo APK para Android (Trusted Web Activity con Bubblewrap), que Diego le pasa a sus amigos. Nada de iPhone por ahora (decidido el 23-12-2026; antes también iba como web app instalable en iPhone). |
 | Música | Diego sube los temas; quedan en un bucket privado de Supabase, solo para correos invitados. |
 | Servidor | GitHub Pages (app y versiones) + Supabase plan gratis (login, datos, audio, Realtime). |
-| Login | Los amigos crean su cuenta con nombre y contraseña (mínimo 3 caracteres), sin correo (desde v1.8.0; antes Google + código por correo). Quedan en `join_requests` hasta que Diego los acepta en Administrar > Invitados, y a él le llega un aviso al celular. Diego entra con Google. |
+| Login | Los amigos crean su cuenta con nombre y contraseña (de 3 o de 74 caracteres, talla de Diego: si no, error y suena Barney), sin correo (desde v1.8.0; antes Google + código por correo). Quedan en `join_requests` hasta que Diego los acepta en Administrar > Invitados, y a él le llega un aviso al celular. Diego entra con Google. |
 | Fichas | Automáticas en el PC (Demucs separa instrumentos, Basic Pitch transcribe, librosa saca pulsos) y corregidas en un editor de línea de tiempo dentro de la app (desde v1.2.0 también con los dedos en el celular; si un tema no tiene fichas, el editor parte con las automáticas). |
 | Carriles | 4, como Piano Tiles. Acordes de máximo 2 fichas. Nunca más de 2 dedos a la vez, siempre (pedido de Diego): con una larga apretada cabe solo una ficha más (`extraFingers` en `chart.js` lo asegura al jugar y `two_fingers` en el programa del PC). |
 | Duración de las fichas | Por figura musical: semicorchea y corchea = toque; negra = 1 pulso apretada, blanca = 2, redonda = 4. Los puntos de una larga suben mientras se aprieta y llegan al máximo justo al final; soltar antes deja lo juntado. |
@@ -71,7 +71,7 @@ Pendiente (lo primero que hay que hacer):
 - Supabase y Google ya están configurados: proyecto `cumbia-tiles` (São Paulo, plan gratis) con `schema.sql` aplicado, Diego como admin, Realtime privado, login con Google y las URL de `localhost:5173` y GitHub Pages. El login de Google está en modo prueba: cada amigo se agrega como usuario de prueba en Google Cloud. El correo con `{{ .Token }}` queda para después (requiere SMTP propio en el plan gratis).
 - El login con Google ya funciona. Falta probar el online real entre dos celulares.
 - Procesar un tema de cumbia real en el PC (Demucs y Basic Pitch no se pudieron probar en la nube) y revisar la calidad de las fichas.
-- `v1.8.1` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
+- `v1.8.2` está publicada en https://dievergara2002.github.io/cumbia-tiles/ y activa en Supabase. Falta el secreto `SUPABASE_SERVICE_ROLE_KEY` en GitHub: sin él, cada versión nueva se registra a mano en `app_versions`.
 - El APK 1.1.0 (ícono nuevo) está armado y firmado (`android/LEEME.md`). Diego lo probó en su celular y corre bien. Falta quitar la barra de dirección (`assetlinks.json`).
 
 ## Cuidado
