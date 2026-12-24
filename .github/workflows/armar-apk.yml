@@ -1,0 +1,47 @@
+name: Armar APK
+
+# Arma el APK SIN FIRMAR. La firma se hace en el PC con la llave (*.keystore), que nunca va al repositorio.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - android/twa-manifest.json
+      - android/generar.mjs
+      - .github/workflows/armar-apk.yml
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Generar el proyecto de Android
+        run: |
+          mkdir -p "$RUNNER_TEMP/bw" && cd "$RUNNER_TEMP/bw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @bubblewrap/core@1.28.1
+          node "$GITHUB_WORKSPACE/android/generar.mjs" "$GITHUB_WORKSPACE/android/twa-manifest.json" "$RUNNER_TEMP/proyecto"
+
+      - name: Compilar
+        run: |
+          cd "$RUNNER_TEMP/proyecto"
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cumbia-tiles-sin-firmar
+          path: ${{ runner.temp }}/proyecto/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
