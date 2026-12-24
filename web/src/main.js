@@ -4,7 +4,7 @@
 // =====================================================================
 import './styles.css';
 import { APP_VERSION, DIFFS, KINDS, INSTRUMENTS } from './config.js';
-import { sb, configured, whoAmI, loginGoogle, sendEmailCode, verifyEmailCode, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking } from './supa.js';
+import { sb, configured, whoAmI, loginGoogle, loginName, cuentas, logout, saveNickname, listSongs, getChart, audioUrl, activeVersion, ranking } from './supa.js';
 import { $, esc, fmt, show, busy, unbusy, toast, settings, saveSettings } from './ui.js';
 import { loadBuffer, decode, ctx } from './audio.js';
 import { analyzeBuffer, buildChart } from './autochart.js';
@@ -31,6 +31,36 @@ setInterval(checkVersion, 5 * 60e3);
 
 // ---------- login ----------
 $('gLogin').onclick = () => loginGoogle();
+async function enterName(create) {
+  const name = $('lName').value.trim(), pass = $('lPass').value;
+  if (name.length < 2) return toast('Escribe un nombre de al menos 2 letras');
+  if (pass.length < 6) return toast('La contraseña necesita al menos 6 caracteres');
+  busy(create ? 'Creando tu cuenta…' : 'Entrando…', 0.4);
+  try {
+    if (create) await cuentas('crear', { name, password: pass });
+    await loginName(name, pass);
+    $('lPass').value = '';
+  } catch (e) { unbusy(); return toast(e.message, 4000); }
+  route();
+}
+$('nameForm').onsubmit = (e) => { e.preventDefault(); enterName(false); };
+$('nameNew').onclick = () => enterName(true);
+
+// Mientras espera que lo acepten, pregunta solo cada 8 segundos
+let waitTimer = 0;
+function waitForOk(r) {
+  const no = r.status !== 'pending';
+  $('waitT').textContent = no ? 'No tienes permiso para jugar' : 'Falta que te acepten';
+  $('waitP').textContent = no ? `La cuenta «${r.name}» no está aceptada. Habla con el administrador.` : `Tu cuenta «${r.name}» quedó creada. El administrador tiene que aceptarla; apenas lo haga, el juego se abre solo.`;
+  show('waiting');
+  waitTimer = setTimeout(async () => {
+    const me = document.hidden ? null : await whoAmI().catch(() => null);
+    if ($('waiting').classList.contains('hide')) return;
+    if (me?.role) route(); else waitForOk(me?.request || r);
+  }, 8000);
+}
+
+/* Antes: código por correo
 $('codeSend').onclick = async () => {
   const email = $('email').value;
   if (!email.includes('@')) return toast('Escribe tu correo');
@@ -44,6 +74,7 @@ $('codeOk').onclick = async () => {
   if (error) return toast('Código incorrecto o vencido');
   route();
 };
+*/
 for (const b of document.querySelectorAll('[data-logout]')) b.onclick = async () => { await logout(); route(); };
 $('nickSave').onclick = async () => {
   const n = $('nick').value.trim();
@@ -53,10 +84,12 @@ $('nickSave').onclick = async () => {
 
 async function route() {
   if (!configured) { show('noConfig'); return; }
+  clearTimeout(waitTimer);
   busy('Entrando…', 0.3);
   try { S.me = await whoAmI(); } catch (e) { S.me = null; }
   unbusy();
   if (!S.me) return show('login');
+  if (!S.me.role && S.me.request) return waitForOk(S.me.request);
   if (!S.me.role) { $('notInvited').textContent = S.me.email; return show('noMember'); }
   if (!S.me.nickname) return show('nickname');
   checkVersion();
@@ -64,7 +97,25 @@ async function route() {
   $('hello').textContent = S.me.nickname;
   await loadSongs();
   show('home');
+  checkRequests();
+  // vino desde el aviso «Alguien quiere jugar»
+  if (S.me.role === 'admin' && new URLSearchParams(location.search).has('solicitudes')) {
+    history.replaceState(null, '', location.pathname);
+    openAdminPanel('members');
+  }
 }
+
+// Cuántos esperan que los acepten, en el botón Administrar
+async function checkRequests() {
+  if (S.me?.role !== 'admin') return;
+  const { count } = await sb.from('join_requests').select('*', { count: 'exact', head: true }).eq('status', 'pending');
+  $('adminBtn').textContent = count ? `Administrar (${count} ${count > 1 ? 'quieren' : 'quiere'} entrar)` : 'Administrar';
+}
+setInterval(() => { if (!document.hidden && !$('home').classList.contains('hide')) checkRequests(); }, 60e3);
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data !== 'solicitudes' || S.me?.role !== 'admin') return;
+  if ($('cv').classList.contains('hide')) openAdminPanel('members'); else toast('Alguien quiere entrar: míralo en Administrar > Invitados', 4000);
+});
 
 // ---------- temas ----------
 async function loadSongs() {
@@ -254,10 +305,11 @@ async function launch(at) {
 $('leaveRoom').onclick = async () => { await S.room?.leave(); S.room = null; show('online'); };
 
 // ---------- administrador ----------
-$('adminBtn').onclick = async () => {
+async function openAdminPanel(tab) {
   const { openAdmin } = await import('./admin/admin.js');
-  openAdmin({ me: S.me, songs: S.songs, reload: loadSongs, back: () => { show('home'); renderSongs(); } });
-};
+  openAdmin({ me: S.me, songs: S.songs, reload: loadSongs, back: () => { show('home'); renderSongs(); checkRequests(); } }, tab);
+}
+$('adminBtn').onclick = () => openAdminPanel();
 
 // ---------- modo local (sin servidor, para probar en el PC) ----------
 $('localFile').onchange = async (e) => {

@@ -186,6 +186,60 @@ create policy rooms_read on realtime.messages for select to authenticated
 create policy rooms_write on realtime.messages for insert to authenticated
   with check (public.is_member());
 
+-- ---------- Cuentas con nombre y contraseña ----------
+-- La función supabase/functions/cuentas crea la cuenta (sin correo) y queda esperando que el admin la acepte.
+create table if not exists public.join_requests (
+  user_id     uuid primary key references auth.users (id) on delete cascade,
+  name        text not null,
+  email       text not null unique, -- correo inventado que usa Supabase por dentro; no existe de verdad
+  status      text not null default 'pending' check (status in ('pending', 'accepted', 'rejected')),
+  created_at  timestamptz not null default now()
+);
+alter table public.join_requests enable row level security;
+create policy requests_select on public.join_requests for select to authenticated
+  using (user_id = (select auth.uid()) or public.is_admin());
+
+-- Aceptar o rechazar en un solo paso (solo el admin)
+create or replace function public.answer_request(p_user uuid, p_ok boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_email text;
+begin
+  if not public.is_admin() then raise exception 'Solo el administrador puede aceptar jugadores'; end if;
+  update public.join_requests set status = case when p_ok then 'accepted' else 'rejected' end
+    where user_id = p_user returning email into v_email;
+  if v_email is null then raise exception 'Esa solicitud ya no existe'; end if;
+  if p_ok then
+    insert into public.members (email, role) values (v_email, 'player') on conflict (email) do nothing;
+  else
+    delete from public.members where email = v_email and role = 'player';
+  end if;
+end $$;
+revoke all on function public.answer_request(uuid, boolean) from public, anon;
+grant execute on function public.answer_request(uuid, boolean) to authenticated;
+
+-- Celulares del admin que reciben los avisos
+create table if not exists public.push_subs (
+  endpoint    text primary key,
+  sub         jsonb not null,
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+create policy push_admin on public.push_subs for all to authenticated
+  using (public.is_admin() and user_id = (select auth.uid())) with check (public.is_admin() and user_id = (select auth.uid()));
+
+-- Llaves de los avisos: las crea y las usa solo la función "cuentas"
+create table if not exists public.push_keys (
+  id    integer primary key default 1 check (id = 1),
+  keys  jsonb not null
+);
+alter table public.push_keys enable row level security;
+
+revoke all on public.join_requests, public.push_subs, public.push_keys from anon, authenticated;
+grant select on public.join_requests to authenticated;
+grant select, insert, update, delete on public.push_subs to authenticated;
+grant select, insert, update, delete on public.join_requests, public.push_subs, public.push_keys to service_role;
+
 -- ---------- Tú como administrador ----------
 -- Cambia el correo por el tuyo (en minúsculas) y ejecuta esta línea.
 insert into public.members (email, role) values ('tu_correo@gmail.com', 'admin')

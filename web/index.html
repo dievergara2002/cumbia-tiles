@@ -38,7 +38,15 @@
   <header class="hero"><div class="lanes" aria-hidden="true"><i><b style="animation-delay:-.3s"></b></i><i><b class="y" style="animation-delay:-1.5s"></b></i><i><b style="animation-delay:-.9s"></b></i><i><b style="animation-delay:-2.1s"></b></i></div>
     <div><h1><span>CUMBIA</span><span>TILES</span></h1><p class="tag">Solo para invitados.</p></div></header>
   <section class="box">
-    <button class="btn wide" id="gLogin">Entrar con Google</button>
+    <form id="nameForm">
+      <input id="lName" maxlength="16" autocomplete="username" autocapitalize="off" placeholder="tu nombre en el juego">
+      <input id="lPass" type="password" maxlength="72" autocomplete="current-password" placeholder="contraseña">
+      <button class="btn wide" type="submit">Entrar</button>
+      <button class="btn ghost wide" type="button" id="nameNew">Crear cuenta nueva</button>
+    </form>
+    <p class="note center">Si es tu primera vez, inventa un nombre y una contraseña y toca «Crear cuenta nueva».</p>
+    <button class="btn small ghost wide" id="gLogin">Soy el administrador: entrar con Google</button>
+    <!-- Antes: código por correo (ahora los amigos entran con nombre y contraseña)
     <p class="note center">o con un código por correo</p>
     <input id="email" type="email" autocomplete="email" placeholder="tu correo">
     <button class="btn ghost wide" id="codeSend">Mandarme un código</button>
@@ -46,12 +54,19 @@
       <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="código de 6 dígitos">
       <button class="btn wide" id="codeOk">Entrar</button>
     </div>
+    -->
   </section>
 </main>
 
 <main id="noMember" class="screen hide">
   <section class="box"><h2>Todavía no estás invitado</h2>
     <p>Entraste como <strong id="notInvited"></strong>. Pídele al administrador que agregue ese correo.</p>
+    <button class="btn ghost" data-logout>Salir</button></section>
+</main>
+
+<main id="waiting" class="screen hide">
+  <section class="box"><h2 id="waitT">Falta que te acepten</h2>
+    <p id="waitP"></p>
     <button class="btn ghost" data-logout>Salir</button></section>
 </main>
 
@@ -152,7 +167,10 @@
     <ul id="aSongs" class="list"></ul>
   </section>
   <section class="apanel box hide" id="a-members">
+    <div class="head"><h2>Quieren entrar</h2><button class="btn small" id="aPush">Avisarme en este celular</button></div>
+    <ul id="aRequests" class="list"></ul>
     <h2>Invitados</h2>
+    <p class="note">Tus amigos crean su cuenta solos con un nombre y una contraseña. El correo es solo para quien entre con Google.</p>
     <div class="row"><input id="aEmail" type="email" placeholder="correo@gmail.com"><button class="btn" id="aAddMember">Invitar</button></div>
     <ul id="aMembers" class="list"></ul>
   </section>

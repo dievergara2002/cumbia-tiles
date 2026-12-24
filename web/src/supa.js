@@ -26,6 +26,23 @@ export function sendEmailCode(email) {
 export function verifyEmailCode(email, token) {
   return sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: 'email' });
 }
+
+// Cuentas con nombre y contraseña. Supabase pide un correo por dentro, así que se inventa uno a partir del
+// nombre (tiene que dar lo mismo que `slug` en supabase/functions/cuentas/index.ts).
+const NAME_DOMAIN = '@jugador.cumbia-tiles.invalid';
+export const isNameEmail = (email) => email.endsWith(NAME_DOMAIN);
+const nameToEmail = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + NAME_DOMAIN;
+export async function cuentas(accion, datos = {}) {
+  const { data, error } = await sb.functions.invoke('cuentas', { body: { accion, ...datos } });
+  if (error) throw new Error('No hay conexión con el servidor. Prueba de nuevo');
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+export async function loginName(name, password) {
+  const { error } = await sb.auth.signInWithPassword({ email: nameToEmail(name), password });
+  if (error) throw new Error(error.code === 'invalid_credentials' ? 'Nombre o contraseña incorrectos' : 'No se pudo entrar. Prueba de nuevo');
+}
+
 export const logout = () => sb.auth.signOut();
 
 // Devuelve { user, role: 'admin' | 'player' | null, nickname }
@@ -38,7 +55,9 @@ export async function whoAmI() {
     sb.from('members').select('role').eq('email', email).maybeSingle(),
     sb.from('profiles').select('nickname').eq('id', user.id).maybeSingle(),
   ]);
-  return { user, email, role: m?.role || null, nickname: p?.nickname || null };
+  // sin permiso todavía: ver si tiene una solicitud esperando (o rechazada)
+  const { data: r } = m ? {} : await sb.from('join_requests').select('status, name').eq('user_id', user.id).maybeSingle();
+  return { user, email, role: m?.role || null, nickname: p?.nickname || null, request: r || null };
 }
 
 export async function saveNickname(id, nickname) {

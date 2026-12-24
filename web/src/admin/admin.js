@@ -2,17 +2,17 @@
 // Panel de administrador (solo aparece si tu correo tiene rol admin).
 // Temas · Invitados · Versiones. El editor de fichas está en editor.js.
 // =====================================================================
-import { sb } from '../supa.js';
+import { sb, cuentas, isNameEmail } from '../supa.js';
 import { APP_VERSION, KINDS, DIFFS } from '../config.js';
 import { $, esc, fmt, show, busy, unbusy, toast } from '../ui.js';
 import { validate, songLen } from '../chart.js';
 
 let ctx = null;
 
-export function openAdmin(c) {
+export function openAdmin(c, first = 'songs') {
   ctx = c;
   show('admin');
-  tab('songs');
+  tab(first);
 }
 
 for (const b of document.querySelectorAll('[data-atab]')) b.onclick = () => tab(b.dataset.atab);
@@ -133,10 +133,18 @@ $('aUpload').onchange = $('aUploadOne').onchange = async (e) => {
 
 // ---------- invitados ----------
 async function renderMembers() {
-  const { data, error } = await sb.from('members').select('*').order('added_at');
-  if (error) return toast(error.message);
-  $('aMembers').innerHTML = data.map((m) => `<li class="arow"><div><strong>${esc(m.email)}</strong> <small>${m.role === 'admin' ? 'administrador' : 'jugador'}</small></div>
-    ${m.role === 'admin' ? '' : `<div class="acts"><button class="btn small ghost" data-rm="${esc(m.email)}">Quitar</button></div>`}</li>`).join('');
+  const [{ data, error }, { data: reqs, error: e2 }] = await Promise.all([
+    sb.from('members').select('*').order('added_at'),
+    sb.from('join_requests').select('*').order('created_at', { ascending: false }),
+  ]);
+  if (error || e2) return toast((error || e2).message);
+  const nameOf = (email) => reqs.find((r) => r.email === email)?.name || email;
+  $('aRequests').innerHTML = reqs.filter((r) => r.status !== 'accepted').sort((a, b) => (a.status > b.status) - (a.status < b.status)).map((r) => `<li class="arow"><div><strong>${esc(r.name)}</strong> <small>${r.status === 'pending' ? new Date(r.created_at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : 'rechazado'}</small></div>
+    <div class="acts"><button class="btn small" data-ok="${r.user_id}">Aceptar</button>${r.status === 'pending' ? `<button class="btn small ghost" data-no="${r.user_id}">Rechazar</button>` : ''}</div></li>`).join('')
+    || '<li class="note">Nadie está esperando.</li>';
+  pushState();
+  $('aMembers').innerHTML = data.map((m) => `<li class="arow"><div><strong>${esc(nameOf(m.email))}</strong> <small>${m.role === 'admin' ? 'administrador' : 'jugador'}</small></div>
+    ${m.role === 'admin' ? '' : `<div class="acts">${isNameEmail(m.email) ? `<button class="btn small ghost" data-pass="${esc(m.email)}">Clave nueva</button>` : ''}<button class="btn small ghost" data-rm="${esc(m.email)}">Quitar</button></div>`}</li>`).join('');
 }
 $('aAddMember').onclick = async () => {
   const email = $('aEmail').value.trim().toLowerCase();
@@ -146,9 +154,57 @@ $('aAddMember').onclick = async () => {
   $('aEmail').value = ''; renderMembers();
 };
 $('aMembers').onclick = async (e) => {
+  const p = e.target.closest('[data-pass]');
+  if (p) {
+    const password = (prompt('Contraseña nueva para este jugador (mínimo 6 caracteres). Después se la pasas tú.') || '').trim();
+    if (!password) return;
+    try { await cuentas('clave', { email: p.dataset.pass, password }); toast('Contraseña cambiada'); } catch (err) { toast(err.message, 4000); }
+    return;
+  }
   const b = e.target.closest('[data-rm]'); if (!b) return;
+  if (isNameEmail(b.dataset.rm)) {
+    // cuenta con nombre: queda como rechazada, por si después la quieres aceptar de nuevo
+    const { data: r } = await sb.from('join_requests').select('user_id').eq('email', b.dataset.rm).maybeSingle();
+    if (r) return answer(r.user_id, false);
+  }
   const { error } = await sb.from('members').delete().eq('email', b.dataset.rm);
   if (error) toast(error.message); else renderMembers();
+};
+
+// ---------- solicitudes para entrar ----------
+async function answer(user, ok) {
+  const { error } = await sb.rpc('answer_request', { p_user: user, p_ok: ok });
+  if (error) return toast(error.message);
+  toast(ok ? 'Listo, ya puede jugar' : 'Listo, no puede entrar');
+  renderMembers();
+}
+$('aRequests').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  b.disabled = true;
+  answer(b.dataset.ok || b.dataset.no, Boolean(b.dataset.ok));
+};
+
+// Aviso en el celular cuando alguien crea su cuenta
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const swReg = () => navigator.serviceWorker.register('../../sw.js');
+async function pushState() {
+  if (!canPush) return $('aPush').classList.add('hide');
+  const sub = Notification.permission === 'granted' ? await (await swReg().catch(() => null))?.pushManager.getSubscription() : null;
+  $('aPush').textContent = sub ? 'Avisos activados ✓' : 'Avisarme en este celular';
+}
+$('aPush').onclick = async () => {
+  if (await Notification.requestPermission() !== 'granted') return toast('El celular tiene bloqueados los avisos: actívalos para Chrome en Ajustes > Notificaciones', 5000);
+  try {
+    const { key } = await cuentas('llave');
+    const reg = await swReg();
+    await navigator.serviceWorker.ready;
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    const { error } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, sub: sub.toJSON() });
+    if (error) throw error;
+    toast('Listo: te va a llegar un aviso cuando alguien quiera entrar', 4000);
+  } catch (e) { toast('No se pudieron activar los avisos: ' + (e.message || e), 5000); }
+  pushState();
 };
 
 // ---------- versiones ----------
